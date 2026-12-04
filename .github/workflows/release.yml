@@ -107,52 +107,15 @@ jobs:
       - name: Generate Checksums & Release Notes
         shell: pwsh
         run: |
-          $ErrorActionPreference = "Stop"
-          $distDir = "dist"
-          New-Item -ItemType Directory -Force -Path $distDir | Out-Null
-
-          $ver = "${{ steps.ver.outputs.version }}"
-          $kind = "${{ steps.ver.outputs.kind }}"
-          $shortSha = "${{ steps.ver.outputs.short_sha }}"
-          $commitCount = "${{ steps.ver.outputs.commit_count }}"
-          $mihomoVer = (Get-Content "mihomo.version" -Raw).Trim()
-
-          $setupFile = Get-Item "release\AsyaWave-Setup-$ver-win-x64.exe"
-          $zipFile = Get-Item "release\AsyaWave-$ver-win-x64.zip"
-          Copy-Item $setupFile.FullName $distDir
-          Copy-Item $zipFile.FullName $distDir
-
-          $checksumLines = @()
-          foreach ($f in @($setupFile, $zipFile)) {
-              $hash = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-              $checksumLines += "$hash  $($f.Name)"
-          }
-          Set-Content -Path "$distDir\SHA256SUMS.txt" -Value $checksumLines -Encoding UTF8
-
-          $recentCommits = git log -n 10 --pretty=format:"- \`%h\` %s (%an)"
-          $notes = @()
-          if ($kind -eq "preview") {
-              $notes += "> **Preview 自动构建版（跟随 \`main\` 每次提交自动递增版本号）**"
-              $notes += "> 稳定正式版请前往 [Latest Release](https://github.com/${{ github.repository }}/releases/latest) 下载。"
-              $notes += ""
-              $notes += "- **版本号**: \`$ver\` (FileVersion \`${{ steps.ver.outputs.numeric_version }}\`)"
-              $notes += "- **提交计数**: \`#$commitCount\` (\`$shortSha\`)"
-              $notes += "- **内置内核**: Mihomo \`$mihomoVer\`"
-          } else {
-              $notes += "## AsyaWave $ver 正式版"
-              $notes += ""
-              $notes += "- **版本号**: \`$ver\`"
-              $notes += "- **内置内核**: Mihomo \`$mihomoVer\`"
-          }
-          $notes += ""
-          $notes += "### 产物说明"
-          $notes += "- \`$($setupFile.Name)\`：Windows x64 正式安装包（推荐，内置 .NET 运行时、Mihomo 内核与 TUN 后台服务组件）"
-          $notes += "- \`$($zipFile.Name)\`：Windows x64 绿色免安装压缩包"
-          $notes += "- \`SHA256SUMS.txt\`：安装包与压缩包 SHA-256 校验值"
-          $notes += ""
-          $notes += "### 最近提交"
-          $notes += $recentCommits
-          Set-Content -Path "release_body.md" -Value $notes -Encoding UTF8
+          .\scripts\compose-release-notes.ps1 `
+            -Kind "${{ steps.ver.outputs.kind }}" `
+            -Version "${{ steps.ver.outputs.version }}" `
+            -NumericVersion "${{ steps.ver.outputs.numeric_version }}" `
+            -CommitCount "${{ steps.ver.outputs.commit_count }}" `
+            -ShortSha "${{ steps.ver.outputs.short_sha }}" `
+            -Repository "${{ github.repository }}" `
+            -DistDir "dist" `
+            -OutFile "release_body.md"
 
       - name: Upload Workflow Artifact
         uses: actions/upload-artifact@v4
