@@ -144,6 +144,8 @@ jobs:
                   gh release delete-asset preview $a.name --yes | Out-Null
               }
           }
+          $global:LASTEXITCODE = 0
+          exit 0
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
