@@ -1,0 +1,65 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="AsyaWave.Desktop.App"
+             RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+          <!-- Override FluentTheme Dark defaults so ComboBox popups & disabled buttons match our Nordic Slate aesthetic -->
+          <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
+          <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#505B6E" />
+          <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#222A38" />
+
+          <SolidColorBrush x:Key="ComboBoxBackground" Color="#141922" />
+          <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#1C222F" />
+          <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#222938" />
+          <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#3B465B" />
+          <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#54637D" />
+          <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#E26D53" />
+          <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#171C26" />
+          <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#404D64" />
+          <SolidColorBrush x:Key="ComboBoxDropDownGlyphForeground" Color="#929DAE" />
+          <SolidColorBrush x:Key="ComboBoxDropDownGlyphForegroundFocused" Color="#EAEFF7" />
+
+          <SolidColorBrush x:Key="ComboBoxItemBackground" Color="Transparent" />
+          <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver" Color="#232B3A" />
+          <SolidColorBrush x:Key="ComboBoxItemBackgroundPressed" Color="#2A3446" />
+          <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected" Color="#2B2226" />
+          <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPointerOver" Color="#34282D" />
+          <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPressed" Color="#3C2E34" />
+          <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedUnfocused" Color="#2B2226" />
+          <SolidColorBrush x:Key="ComboBoxItemForeground" Color="#D6DDE8" />
+          <SolidColorBrush x:Key="ComboBoxItemForegroundPointerOver" Color="#EAEFF7" />
+          <SolidColorBrush x:Key="ComboBoxItemForegroundSelected" Color="#F09A84" />
+          <SolidColorBrush x:Key="ComboBoxItemForegroundSelectedPointerOver" Color="#F5B2A0" />
+
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#E26D53" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#EC8068" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#E26D53" />
+          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#11151C" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="#465268" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUncheckedPointerOver" Color="#74839D" />
+
+          <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#171C26" />
+          <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#404D64" />
+          <SolidColorBrush x:Key="MenuFlyoutItemBackground" Color="Transparent" />
+          <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#232B3A" />
+          <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#2A3446" />
+          <SolidColorBrush x:Key="MenuFlyoutItemForeground" Color="#D6DDE8" />
+          <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#EAEFF7" />
+          <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="#EAEFF7" />
+          <SolidColorBrush x:Key="MenuFlyoutItemForegroundDisabled" Color="#5D687B" />
+          <SolidColorBrush x:Key="MenuFlyoutSubItemChevron" Color="#929DAE" />
+          <SolidColorBrush x:Key="MenuFlyoutSubItemChevronPointerOver" Color="#EAEFF7" />
+          <SolidColorBrush x:Key="MenuFlyoutSubItemChevronDisabled" Color="#505B6E" />
+          <SolidColorBrush x:Key="MenuFlyoutSeparatorBackground" Color="#2C3545" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme />
+    <StyleInclude Source="avares://AsyaWave/Theme/AsyaTheme.axaml" />
+  </Application.Styles>
+</Application>

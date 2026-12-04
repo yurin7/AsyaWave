@@ -1,0 +1,256 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+using Microsoft.Win32;
+
+namespace AsyaWave.Desktop.Services;
+
+public static partial class WindowsSystemProxy
+{
+    private const int InternetOptionSettingsChanged = 39;
+    private const int InternetOptionRefresh = 37;
+
+    [LibraryImport("wininet.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool InternetSetOptionW(nint hInternet, int dwOption, nint lpBuffer, int dwBufferLength);
+
+    [LibraryImport("dnsapi.dll", EntryPoint = "DnsFlushResolverCache")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool DnsFlushResolverCache();
+
+    public static bool FlushDnsCache()
+    {
+        try
+        {
+            return DnsFlushResolverCache();
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static bool SetSystemProxy(bool enable, int mixedPort)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Internet Settings", writable: true);
+            if (key is null) return false;
+
+            key.SetValue("ProxyEnable", enable ? 1 : 0, RegistryValueKind.DWord);
+            if (enable)
+            {
+                key.SetValue("ProxyServer", $"127.0.0.1:{mixedPort}", RegistryValueKind.String);
+                key.SetValue("ProxyOverride",
+                    "localhost;127.*;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.20.*;172.21.*;172.22.*;172.23.*;172.24.*;172.25.*;172.26.*;172.27.*;172.28.*;172.29.*;172.30.*;172.31.*;192.168.*;<local>",
+                    RegistryValueKind.String);
+            }
+
+            InternetSetOptionW(0, InternetOptionSettingsChanged, 0, 0);
+            InternetSetOptionW(0, InternetOptionRefresh, 0, 0);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static bool IsSystemProxyPointingToLocalPort(int port)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Internet Settings", writable: false);
+            if (key is null) return false;
+
+            if (key.GetValue("ProxyEnable") is not int enabled || enabled != 1)
+                return false;
+
+            var server = key.GetValue("ProxyServer") as string;
+            if (string.IsNullOrWhiteSpace(server))
+                return false;
+
+            var target = $"127.0.0.1:{port}";
+            return server.Equals(target, StringComparison.OrdinalIgnoreCase) ||
+                   server.Contains(target, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static bool IsElevated()
+    {
+        try
+        {
+            using var id = WindowsIdentity.GetCurrent();
+            return new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static bool RelaunchElevated(string? arguments = null)
+    {
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(exe)) return false;
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = exe,
+                Arguments = arguments ?? string.Empty,
+                UseShellExecute = true,
+                Verb = "runas"
+            });
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static async Task<(bool Success, string Message)> InstallCoreServiceAsync(string? mihomoBinaryPath, CancellationToken ct = default)
+    {
+        var serviceDir = Path.Combine(AppContext.BaseDirectory, "service");
+        var serviceExe = Path.Combine(serviceDir, "AsyaWave.Service.exe");
+        if (!File.Exists(serviceExe))
+            return (false, "缺少服务组件 AsyaWave.Service.exe");
+
+        if (string.IsNullOrWhiteSpace(mihomoBinaryPath) || !File.Exists(mihomoBinaryPath))
+            return (false, "未找到 mihomo.exe 内核，无法安装服务");
+
+        return await RunElevatedServiceCommandAsync(
+            serviceExe,
+            $"--install --source \"{serviceDir}\" --core \"{mihomoBinaryPath}\"",
+            "TUN 服务已安装并启动",
+            "服务安装失败，请查看系统权限或杀软拦截",
+            ct);
+    }
+
+    public static async Task<(bool Success, string Message)> UninstallCoreServiceAsync(CancellationToken ct = default)
+    {
+        var bundledExe = Path.Combine(AppContext.BaseDirectory, "service", "AsyaWave.Service.exe");
+        var installedExe = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            "AsyaWave",
+            "Service",
+            "AsyaWave.Service.exe");
+        // Prefer bundled executable so %ProgramFiles%\AsyaWave\Service\ is not locked during removal
+        var serviceExe = File.Exists(bundledExe) ? bundledExe : installedExe;
+
+        if (!File.Exists(serviceExe))
+            return (false, "未找到服务卸载程序");
+
+        return await RunElevatedServiceCommandAsync(
+            serviceExe,
+            "--uninstall",
+            "已卸载 TUN 后台服务",
+            "服务卸载失败",
+            ct);
+    }
+
+    public static bool IsAutoStartEnabled()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Run", writable: false);
+            return key?.GetValue("AsyaWave") is string val && !string.IsNullOrWhiteSpace(val);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static bool SetAutoStart(bool enable)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Run", writable: true);
+            if (key is null) return false;
+
+            if (enable)
+            {
+                var exe = Environment.ProcessPath;
+                if (string.IsNullOrWhiteSpace(exe)) return false;
+                key.SetValue("AsyaWave", $"\"{exe}\" --minimized", RegistryValueKind.String);
+            }
+            else
+            {
+                key.DeleteValue("AsyaWave", throwOnMissingValue: false);
+            }
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static string BuildPowerShellProxyCommand(int mixedPort) =>
+        $"$env:HTTP_PROXY=\"http://127.0.0.1:{mixedPort}\"; $env:HTTPS_PROXY=\"http://127.0.0.1:{mixedPort}\"; $env:ALL_PROXY=\"socks5://127.0.0.1:{mixedPort}\"";
+
+    public static bool OpenFolderInExplorer(string path)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) return false;
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                Arguments = $"\"{path}\"",
+                UseShellExecute = true
+            });
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static async Task<(bool Success, string Message)> RunElevatedServiceCommandAsync(
+        string serviceExe,
+        string arguments,
+        string successMessage,
+        string failureMessage,
+        CancellationToken ct)
+    {
+        try
+        {
+            using var proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = serviceExe,
+                Arguments = arguments,
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden
+            });
+            if (proc is null)
+                return (false, failureMessage);
+
+            await proc.WaitForExitAsync(ct);
+            return proc.ExitCode == 0
+                ? (true, successMessage)
+                : (false, $"{failureMessage} (code {proc.ExitCode})");
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            return (false, "已取消管理员授权");
+        }
+        catch (Exception ex)
+        {
+            return (false, $"{failureMessage}: {ex.Message}");
+        }
+    }
+}

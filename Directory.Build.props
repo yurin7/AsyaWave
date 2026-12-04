@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <VersionPrefix>1.0.0</VersionPrefix>
+    <Authors>yurin7</Authors>
+    <Company>AsyaWave</Company>
+    <Product>AsyaWave</Product>
+    <Copyright>Copyright © 2026 yurin7</Copyright>
+    <RepositoryUrl>https://github.com/yurin7/AsyaWave</RepositoryUrl>
+  </PropertyGroup>
+</Project>

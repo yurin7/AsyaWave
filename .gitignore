@@ -1,0 +1,12 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.db
+*.db-shm
+*.db-wal
+src/AsyaWave.Desktop/core/mihomo.exe
+release/
+dist/
+release_body.md

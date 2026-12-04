@@ -1,0 +1,195 @@
+name: build
+
+# 自动打包流水线：
+#   - push 到 main  → 每次提交自动递增版本号（1.0.0-preview.<commit_count> / 1.0.<commit_count>.0），打包并滚动更新 preview 预发布版
+#   - push v* 标签  → 打包对应版本的正式版安装包，发布为 GitHub Release（Latest）
+#   - 手动触发      → 填写 tag 打包正式版，留空打包 preview 版
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '正式发布标签（例如 v1.0.0）；留空则自动打包 preview 版'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Installer & Publish
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve Version
+        id: ver
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          [xml]$props = Get-Content "Directory.Build.props" -Raw
+          $baseVer = $props.Project.PropertyGroup.VersionPrefix.Trim()
+          $parts = $baseVer.Split('.')
+          $major = [int]$parts[0]
+          $minor = if ($parts.Length -ge 2) { [int]$parts[1] } else { 0 }
+          $patch = if ($parts.Length -ge 3) { [int]$parts[2] } else { 0 }
+
+          $inputTag = "${{ inputs.tag }}".Trim()
+          $ref = "${{ github.ref }}"
+          $refName = "${{ github.ref_name }}"
+          $shortSha = (git rev-parse --short=7 HEAD).Trim()
+          $commitCount = [int](git rev-list --count HEAD).Trim()
+
+          if ("${{ github.event_name }}" -eq "workflow_dispatch" -and -not [string]::IsNullOrWhiteSpace($inputTag)) {
+              $kind = "release"
+              $tag = $inputTag
+          } elseif ($ref.StartsWith("refs/tags/v")) {
+              $kind = "release"
+              $tag = $refName
+          } else {
+              $kind = "preview"
+              $tag = "preview"
+          }
+
+          if ($kind -eq "release") {
+              $appVersion = $tag.TrimStart('v')
+              $vParts = ($appVersion -split '[-+]')[0].Split('.')
+              $rMajor = [int]$vParts[0]
+              $rMinor = if ($vParts.Length -ge 2) { [int]$vParts[1] } else { 0 }
+              $rPatch = if ($vParts.Length -ge 3) { [int]$vParts[2] } else { 0 }
+              $numericVersion = "$rMajor.$rMinor.$rPatch.0"
+              $includeSha = "false"
+          } else {
+              $appVersion = "$baseVer-preview.$commitCount"
+              $numericVersion = "$major.$minor.$commitCount.0"
+              $includeSha = "true"
+          }
+
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "kind=$kind"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "tag=$tag"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$appVersion"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "numeric_version=$numericVersion"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "commit_count=$commitCount"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "short_sha=$shortSha"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "include_sha=$includeSha"
+
+          Write-Host "Build Kind: $kind | Tag: $tag | Version: $appVersion | Numeric: $numericVersion | Commit: $shortSha (#$commitCount)"
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Build & Package (Installer + Portable ZIP)
+        shell: pwsh
+        run: |
+          $includeShaFlag = "${{ steps.ver.outputs.include_sha }}" -eq "true"
+          .\scripts\build-release.ps1 `
+            -Version "${{ steps.ver.outputs.version }}" `
+            -NumericVersion "${{ steps.ver.outputs.numeric_version }}" `
+            -SourceRevisionId "${{ github.sha }}" `
+            -IncludeSourceRevisionInInfo:$includeShaFlag `
+            -DownloadCore
+
+      - name: Generate Checksums & Release Notes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $distDir = "dist"
+          New-Item -ItemType Directory -Force -Path $distDir | Out-Null
+
+          $ver = "${{ steps.ver.outputs.version }}"
+          $kind = "${{ steps.ver.outputs.kind }}"
+          $shortSha = "${{ steps.ver.outputs.short_sha }}"
+          $commitCount = "${{ steps.ver.outputs.commit_count }}"
+          $mihomoVer = (Get-Content "mihomo.version" -Raw).Trim()
+
+          $setupFile = Get-Item "release\AsyaWave-Setup-$ver-win-x64.exe"
+          $zipFile = Get-Item "release\AsyaWave-$ver-win-x64.zip"
+          Copy-Item $setupFile.FullName $distDir
+          Copy-Item $zipFile.FullName $distDir
+
+          $checksumLines = @()
+          foreach ($f in @($setupFile, $zipFile)) {
+              $hash = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+              $checksumLines += "$hash  $($f.Name)"
+          }
+          Set-Content -Path "$distDir\SHA256SUMS.txt" -Value $checksumLines -Encoding UTF8
+
+          $recentCommits = git log -n 10 --pretty=format:"- \`%h\` %s (%an)"
+          $notes = @()
+          if ($kind -eq "preview") {
+              $notes += "> **Preview 自动构建版（跟随 \`main\` 每次提交自动递增版本号）**"
+              $notes += "> 稳定正式版请前往 [Latest Release](https://github.com/${{ github.repository }}/releases/latest) 下载。"
+              $notes += ""
+              $notes += "- **版本号**: \`$ver\` (FileVersion \`${{ steps.ver.outputs.numeric_version }}\`)"
+              $notes += "- **提交计数**: \`#$commitCount\` (\`$shortSha\`)"
+              $notes += "- **内置内核**: Mihomo \`$mihomoVer\`"
+          } else {
+              $notes += "## AsyaWave $ver 正式版"
+              $notes += ""
+              $notes += "- **版本号**: \`$ver\`"
+              $notes += "- **内置内核**: Mihomo \`$mihomoVer\`"
+          }
+          $notes += ""
+          $notes += "### 产物说明"
+          $notes += "- \`$($setupFile.Name)\`：Windows x64 正式安装包（推荐，内置 .NET 运行时、Mihomo 内核与 TUN 后台服务组件）"
+          $notes += "- \`$($zipFile.Name)\`：Windows x64 绿色免安装压缩包"
+          $notes += "- \`SHA256SUMS.txt\`：安装包与压缩包 SHA-256 校验值"
+          $notes += ""
+          $notes += "### 最近提交"
+          $notes += $recentCommits
+          Set-Content -Path "release_body.md" -Value $notes -Encoding UTF8
+
+      - name: Upload Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AsyaWave-${{ steps.ver.outputs.version }}-win-x64
+          path: dist/*
+          retention-days: 14
+
+      - name: Clean Stale Assets & Move Preview Tag
+        if: steps.ver.outputs.kind == 'preview'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          # Point the rolling preview tag to the latest commit so tag & release stay synchronized
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f preview ${{ github.sha }}
+          git push -f origin preview
+
+          $assetsJson = gh release view preview --json assets 2>$null
+          if ($LASTEXITCODE -eq 0 -and $assetsJson) {
+              $assets = ($assetsJson | ConvertFrom-Json).assets
+              foreach ($a in $assets) {
+                  gh release delete-asset preview $a.name --yes | Out-Null
+              }
+          }
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: ${{ steps.ver.outputs.kind == 'release' && format('AsyaWave {0}', steps.ver.outputs.tag) || format('AsyaWave Preview ({0})', steps.ver.outputs.version) }}
+          draft: false
+          prerelease: ${{ steps.ver.outputs.kind != 'release' }}
+          make_latest: ${{ steps.ver.outputs.kind == 'release' && 'true' || 'false' }}
+          generate_release_notes: false
+          body_path: release_body.md
+          files: dist/*

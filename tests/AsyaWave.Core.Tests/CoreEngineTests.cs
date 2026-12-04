@@ -1,0 +1,1453 @@
+using System.Diagnostics;
+using System.Text;
+using AsyaWave.Core.Compiler;
+using AsyaWave.Core.Mihomo;
+using AsyaWave.Core.Models;
+using AsyaWave.Core.Parsers;
+using AsyaWave.Core.Storage;
+using AsyaWave.Core.Utils;
+using AsyaWave.Desktop.Controls;
+using AsyaWave.Desktop.ViewModels;
+using Xunit;
+
+namespace AsyaWave.Core.Tests;
+
+public class CoreEngineTests
+{
+    [Fact]
+    public void ParseText_MultiProtocolDump_ParsesAllProtocolsAndFingerprints()
+    {
+        var vmessJson = """{"v":"2","ps":"US-SanJose","add":"us.example.com","port":"443","id":"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee","aid":"0","net":"ws","type":"none","host":"cdn.example.com","path":"/ws","tls":"tls"}""";
+        var vmessB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(vmessJson));
+        var ssUser = Convert.ToBase64String(Encoding.UTF8.GetBytes("aes-256-gcm:secret-pass"));
+
+        var input = $"""
+            vless://11111111-2222-3333-4444-555555555555@hk.example.com:443?security=reality&sni=www.microsoft.com&pbk=PUBKEY123&sid=abcd&flow=xtls-rprx-vision#HK-Reality
+            vmess://{vmessB64}
+            hy2://hy2pass@jp.example.com:8443?sni=jp.example.com&obfs=salamander&obfs-password=obfspw#Tokyo-HY2
+            trojan://trpass@sg.example.com:443?sni=sg.example.com#SG-Trojan
+            ss://{ssUser}@tw.example.com:8388#TW-SS
+            tuic://99999999-8888-7777-6666-555555555555:tuicpass@de.example.com:443?sni=de.example.com&congestion_control=bbr#DE-TUIC
+            https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/openai.mrs
+            https://airport.example.com/api/v1/client/subscribe?token=abc
+            """;
+
+        var parsed = UniversalImportParser.ParseText(input);
+
+        Assert.Equal(6, parsed.Nodes.Count);
+        Assert.Single(parsed.DetectedRuleSetUrls);
+        Assert.Single(parsed.DetectedSubscriptionUrls);
+        Assert.Contains(parsed.Nodes, n => n.Protocol == ProxyProtocol.Vless && n.RegionCode == "HK");
+        Assert.Contains(parsed.Nodes, n => n.Protocol == ProxyProtocol.Vmess && n.RegionCode == "US");
+        Assert.Contains(parsed.Nodes, n => n.Protocol == ProxyProtocol.Hysteria2 && n.RegionCode == "JP");
+        Assert.Contains(parsed.Nodes, n => n.Protocol == ProxyProtocol.Trojan && n.RegionCode == "SG");
+        Assert.Contains(parsed.Nodes, n => n.Protocol == ProxyProtocol.Shadowsocks && n.RegionCode == "TW");
+        Assert.Contains(parsed.Nodes, n => n.Protocol == ProxyProtocol.Tuic && n.RegionCode == "DE");
+        Assert.All(parsed.Nodes, n => Assert.False(string.IsNullOrWhiteSpace(n.Fingerprint)));
+    }
+
+    [Fact]
+    public void ParseText_ClashYaml_PreservesNumericStringCredentials()
+    {
+        const string yaml = """
+            proxies:
+              - name: Numeric-Pass-Node
+                type: trojan
+                server: is-aurora.example.net
+                port: 443
+                password: "00123456"
+                sni: is-aurora.example.net
+            """;
+
+        var parsed = UniversalImportParser.ParseText(yaml);
+        var node = Assert.Single(parsed.Nodes);
+        Assert.Equal("IS", node.RegionCode);
+        Assert.IsType<string>(node.RawConfig["password"]);
+        Assert.Equal("00123456", node.RawConfig["password"]);
+        Assert.Equal(443, node.Port);
+    }
+
+    [Fact]
+    public void Compile_RelayStrategyGroup_ExpandsToDialerProxyChainWithoutMutatingStandaloneNodes()
+    {
+        var snapshot = WorkspaceRepository.CreateStarterWorkspace();
+        var compiled = MihomoConfigCompiler.Compile(snapshot);
+
+        Assert.False(compiled.HasErrors);
+        Assert.True(compiled.RelayChainProxyNamesByGroupId.TryGetValue("g-relay", out var chainNames));
+        Assert.Equal(3, chainNames.Count);
+
+        Assert.DoesNotContain("type: relay", compiled.Yaml);
+        Assert.Contains($"dialer-proxy: {chainNames[0]}", compiled.Yaml);
+        Assert.Contains($"dialer-proxy: {chainNames[1]}", compiled.Yaml);
+        Assert.Contains("name: 香港 · 维多利亚港", compiled.Yaml);
+        Assert.Contains("name: 东京 · 涉谷夜色", compiled.Yaml);
+        Assert.Contains(chainNames[2], compiled.Yaml);
+    }
+
+    [Fact]
+    public void Compile_FourZoneRuleOrdering_AlwaysKeepsMatchLast()
+    {
+        var snapshot = WorkspaceRepository.CreateStarterWorkspace();
+        var matchRule = snapshot.Rules.First(r => r.Kind == RuleKind.Match);
+        matchRule.Priority = 0;
+
+        var compiled = MihomoConfigCompiler.Compile(snapshot);
+        var lines = compiled.Yaml.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var ruleLines = lines.SkipWhile(l => l != "rules:").Skip(1).ToList();
+
+        Assert.NotEmpty(ruleLines);
+        Assert.StartsWith("- MATCH,", ruleLines[^1]);
+        int localIdx = ruleLines.FindIndex(l => l.Contains("DOMAIN-SUFFIX,openai.com"));
+        int onlineIdx = ruleLines.FindIndex(l => l.Contains("RULE-SET,"));
+        int geoIdx = ruleLines.FindIndex(l => l.Contains("GEOIP,cn"));
+        Assert.True(localIdx >= 0 && onlineIdx > localIdx && geoIdx > onlineIdx);
+    }
+
+    [Fact]
+    public void DragDropRules_EnforcesDuplicateRelayTypeCycleAndZoneConstraints()
+    {
+        var ws = WorkspaceRepository.CreateStarterWorkspace();
+
+        // 1. Duplicate node in standard group -> Reject
+        var dupDefault = DragDropRules.EvaluateMemberDropOnGroup(ws, "n-hk", null, false, false, "g-default");
+        Assert.Equal(DropVerdict.Reject, dupDefault.Verdict);
+        Assert.Contains("已有", dupDefault.Message);
+
+        // 2. Non-duplicate node into standard group -> Accept
+        var validDefault = DragDropRules.EvaluateMemberDropOnGroup(ws, "n-sg", null, false, false, "g-default");
+        Assert.Equal(DropVerdict.Accept, validDefault.Verdict);
+
+        // 3. Duplicate node in Relay group -> Reject
+        var dupRelay = DragDropRules.EvaluateMemberDropOnGroup(ws, "n-jp", null, false, false, "g-relay");
+        Assert.Equal(DropVerdict.Reject, dupRelay.Verdict);
+
+        // 4. Non-node (nested group or DIRECT) into Relay group -> Reject
+        var groupIntoRelay = DragDropRules.EvaluateMemberDropOnGroup(ws, "g-auto", "g-default", true, false, "g-relay");
+        Assert.Equal(DropVerdict.Reject, groupIntoRelay.Verdict);
+        Assert.Contains("仅支持代理节点", groupIntoRelay.Message);
+
+        var directIntoRelay = DragDropRules.EvaluateMemberDropOnGroup(ws, "DIRECT", "g-default", false, true, "g-relay");
+        Assert.Equal(DropVerdict.Reject, directIntoRelay.Verdict);
+
+        // 5. Nested group into URL-TEST -> Reject
+        var groupIntoUrlTest = DragDropRules.EvaluateMemberDropOnGroup(ws, "g-relay", "g-default", true, false, "g-auto");
+        Assert.Equal(DropVerdict.Reject, groupIntoUrlTest.Verdict);
+        Assert.Contains("SELECT", groupIntoUrlTest.Message);
+
+        // 6. Drag back to own source group -> Neutral (harmless cancel)
+        var selfDrop = DragDropRules.EvaluateMemberDropOnGroup(ws, "n-hk", "g-default", false, false, "g-default");
+        Assert.Equal(DropVerdict.Neutral, selfDrop.Verdict);
+
+        // 7. Drag member chip back to Node Pool -> Accept (remove from group)
+        var toPool = DragDropRules.EvaluateMemberDropOnNodePool(ws, "g-default");
+        Assert.Equal(DropVerdict.Accept, toPool.Verdict);
+
+        // 8. Rule drop validation: own current target is Neutral (no warning/shake!), ALL rejected, different target accepted
+        Assert.Equal(DropVerdict.Neutral, DragDropRules.EvaluateRuleDropOnTarget(ws, "r-local-ai", "g-relay").Verdict);
+        Assert.Equal(DropVerdict.Reject, DragDropRules.EvaluateRuleDropOnTarget(ws, "r-local-ai", "ALL").Verdict);
+        Assert.Equal(DropVerdict.Accept, DragDropRules.EvaluateRuleDropOnTarget(ws, "r-local-ai", "DIRECT").Verdict);
+
+        // 9. Rule reorder: same zone accepted, cross-zone & MATCH rejected
+        Assert.Equal(DropVerdict.Accept, DragDropRules.EvaluateRuleReorder(ws, "r-local-ai", "r-local-lan").Verdict);
+        Assert.Equal(DropVerdict.Reject, DragDropRules.EvaluateRuleReorder(ws, "r-local-ai", "r-rs-ai").Verdict);
+        Assert.Equal(DropVerdict.Reject, DragDropRules.EvaluateRuleReorder(ws, "r-local-ai", "r-match").Verdict);
+    }
+
+    [Fact]
+    public void WouldCreateGroupCycle_BlocksDirectAndTransitiveCycles()
+    {
+        var snapshot = WorkspaceRepository.CreateStarterWorkspace();
+        Assert.True(MihomoConfigCompiler.WouldCreateGroupCycle(snapshot, "g-auto", "g-default"));
+        Assert.True(MihomoConfigCompiler.WouldCreateGroupCycle(snapshot, "g-default", "g-default"));
+        Assert.False(MihomoConfigCompiler.WouldCreateGroupCycle(snapshot, "g-default", "n-sg"));
+    }
+
+    [Fact]
+    public void TraceRoute_And_ResolveActiveGlobeRoute_FollowsAllRelayHops()
+    {
+        var snapshot = WorkspaceRepository.CreateStarterWorkspace();
+
+        var trace = MihomoConfigCompiler.TraceRoute(snapshot, "https://api.openai.com/v1/chat");
+        Assert.Equal(3, trace.ResolvedNodes.Count);
+        Assert.Equal("n-hk", trace.ResolvedNodes[0].Id);
+        Assert.Equal("n-jp", trace.ResolvedNodes[1].Id);
+        Assert.Equal("n-us", trace.ResolvedNodes[2].Id);
+
+        var info = MihomoConfigCompiler.ResolveActiveRouteInfo(snapshot);
+        Assert.True(info.IsRelayRoute);
+        Assert.Equal(3, info.Hops.Count);
+        Assert.Contains("3 HOPS", info.ChainBadge ?? "");
+    }
+
+    [Fact]
+    public void ArcticGlobe_MouseDragRotation_FollowsMouseDirectionOnBothAxes()
+    {
+        float rotLon = 0f;
+        float rotLat = 0f;
+        var before = ArcticGlobeControl.ProjectPointForTest(0, 90, rotLon, rotLat);
+        Assert.True(before.Z > 0.9f);
+
+        var (dLon, dLat) = ArcticGlobeControl.ComputeMouseDragRotationDelta(dx: +40, dy: +30);
+        var afterRight = ArcticGlobeControl.ProjectPointForTest(0, 90, rotLon + dLon, rotLat);
+        var afterDown = ArcticGlobeControl.ProjectPointForTest(0, 90, rotLon, rotLat + dLat);
+
+        Assert.True(afterRight.X > before.X);
+        Assert.True(afterDown.Y > before.Y);
+        Assert.InRange(ArcticGlobeControl.NormalizeAngleDelta(MathF.PI * 3.5f), -MathF.PI, MathF.PI);
+    }
+
+    [Fact]
+    public void BundledMihomoBinary_ValidatesCompiledRuntimeYamlSchema()
+    {
+        var mihomoExe = Path.Combine(AppContext.BaseDirectory, "core", "mihomo.exe");
+        Assert.True(File.Exists(mihomoExe), $"Bundled mihomo.exe missing at {mihomoExe}");
+
+        var snapshot = WorkspaceRepository.CreateStarterWorkspace();
+        snapshot.RuleSets.Clear();
+        snapshot.Rules.RemoveAll(r => r.Kind is RuleKind.RuleSet or RuleKind.GeoIp or RuleKind.GeoSite);
+        var compiled = MihomoConfigCompiler.Compile(snapshot);
+        Assert.False(compiled.HasErrors);
+
+        var tempDir = Path.Combine(Path.GetTempPath(), $"asyawave_mihomo_t_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var cfgPath = Path.Combine(tempDir, "runtime.yaml");
+            File.WriteAllText(cfgPath, compiled.Yaml, new UTF8Encoding(false));
+
+            using var proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = mihomoExe,
+                Arguments = $"-t -d \"{tempDir}\" -f \"{cfgPath}\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            });
+            Assert.NotNull(proc);
+            string stdout = proc!.StandardOutput.ReadToEnd();
+            string stderr = proc.StandardError.ReadToEnd();
+            Assert.True(proc.WaitForExit(15000), "mihomo -t timed out");
+            Assert.True(proc.ExitCode == 0, $"mihomo -t failed (exit {proc.ExitCode}):\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}");
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
+        }
+    }
+
+    [Fact]
+    public async Task MainViewModel_GroupSelection_RelayReorder_UndoRedo_And_RuleSetCleanup()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"asyawave_vm_{Guid.NewGuid():N}");
+        try
+        {
+            using var vm = new MainViewModel(tempDir);
+
+            // 1. In RULE mode, Home shows rule-based routing summary (NOT V2Ray single node!)
+            Assert.Equal("规则分流", vm.HomeRouteTitle);
+            Assert.Contains("链式代理", vm.HomeChainBadge);
+
+            // 2. Strategy group member selection highlights ONLY inside that SELECT strategy group!
+            var defaultGrp = vm.Groups.First(g => g.Id == "g-default");
+            var jpChip = defaultGrp.Members.First(m => m.MemberId == "n-jp");
+            Assert.False(jpChip.IsSelected);
+            await vm.SelectGroupMemberAsync(jpChip);
+
+            var updatedDefault = vm.Groups.First(g => g.Id == "g-default");
+            Assert.True(updatedDefault.Members.First(m => m.MemberId == "n-jp").IsSelected);
+            Assert.False(updatedDefault.Members.First(m => m.MemberId == "g-relay").IsSelected);
+            Assert.Contains("东京 · 涉谷夜色", vm.HomeChainBadge);
+
+            // URL-TEST group marks auto-winning member cleanly
+            var autoGrp = vm.Groups.First(g => g.Id == "g-auto");
+            Assert.Contains(autoGrp.Members, m => m.MemberId == "n-hk" && m.IsAutoSelected);
+
+            // 3. Reorder Relay hops + Undo / Redo
+            vm.ReorderRelayHop("g-relay", 0, 2);
+            Assert.Equal("n-hk", vm.Groups.First(g => g.Id == "g-relay").RelayHops[2].NodeId);
+            Assert.True(vm.CanUndo);
+            vm.Undo();
+            Assert.Equal("n-hk", vm.Groups.First(g => g.Id == "g-relay").RelayHops[0].NodeId);
+            Assert.True(vm.CanRedo);
+            vm.Redo();
+            Assert.Equal("n-hk", vm.Groups.First(g => g.Id == "g-relay").RelayHops[2].NodeId);
+
+            // 4. Editing MATCH rule hides editable matcher fields
+            vm.OpenEditRuleModal("r-match");
+            Assert.False(vm.CanEditRuleMatcher);
+            vm.CloseAllModals();
+
+            // 5. Deleting an online RuleSet rule cleans up orphaned RuleSetSource
+            Assert.Contains(vm.CurrentSnapshotForTest.RuleSets, rs => rs.Id == "rs-meta-ads");
+            vm.DeleteRule("r-rs-ads");
+            Assert.DoesNotContain(vm.CurrentSnapshotForTest.RuleSets, rs => rs.Id == "rs-meta-ads");
+            vm.OpenOnlinePresetModal();
+            Assert.Contains(vm.OnlinePresetItems, p => p.Id == "rs-meta-ads" && !p.AlreadyAdded);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
+        }
+    }
+
+    [Fact]
+    public void SqliteRepository_PersistsAndRestoresRelayWorkspace()
+    {
+        var dbPath = Path.Combine(Path.GetTempPath(), $"asyawave_test_{Guid.NewGuid():N}.db");
+        try
+        {
+            var repo = new WorkspaceRepository(dbPath);
+            var ws = repo.LoadOrCreateDefault();
+            Assert.Equal(5, ws.Nodes.Count);
+            Assert.Contains(ws.Groups, g => g.Type == ProxyGroupType.Relay && g.MemberIds.Count == 3);
+
+            var relay = ws.Groups.First(g => g.Type == ProxyGroupType.Relay);
+            (relay.MemberIds[0], relay.MemberIds[1]) = (relay.MemberIds[1], relay.MemberIds[0]);
+            repo.Save(ws);
+
+            var reloaded = repo.LoadOrCreateDefault();
+            var reloadedRelay = reloaded.Groups.First(g => g.Type == ProxyGroupType.Relay);
+            Assert.Equal("n-jp", reloadedRelay.MemberIds[0]);
+            Assert.Equal("n-hk", reloadedRelay.MemberIds[1]);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            if (File.Exists(dbPath)) File.Delete(dbPath);
+        }
+    }
+
+    [Fact]
+    public void Compile_TunAndSnifferAndDns_EmitsStrictRouteSnifferAndSafeFakeIpFilters()
+    {
+        var snapshot = WorkspaceRepository.CreateStarterWorkspace();
+        snapshot.Settings.TunStack = "mixed";
+        snapshot.Settings.TunStrictRoute = true;
+
+        var compiled = MihomoConfigCompiler.Compile(snapshot);
+
+        Assert.False(compiled.HasErrors);
+        Assert.Contains("strict-route: true", compiled.Yaml);
+        Assert.Contains("endpoint-independent-nat: false", compiled.Yaml);
+        Assert.Contains("route-exclude-address:", compiled.Yaml);
+        Assert.Contains("- 127.0.0.0/8", compiled.Yaml);
+        Assert.Contains("- 192.168.0.0/16", compiled.Yaml);
+        Assert.Contains("sniffer:", compiled.Yaml);
+        Assert.Contains("force-dns-mapping: true", compiled.Yaml);
+        Assert.Contains("parse-pure-ip: true", compiled.Yaml);
+        Assert.Contains("override-destination: true", compiled.Yaml);
+        Assert.Contains("QUIC:", compiled.Yaml);
+        Assert.DoesNotContain("respect-rules: true", compiled.Yaml);
+        Assert.Contains("proxy-server-nameserver:", compiled.Yaml);
+        Assert.Contains("direct-nameserver:", compiled.Yaml);
+        Assert.Contains("- 223.5.5.5", compiled.Yaml);
+        Assert.Contains("- 119.29.29.29", compiled.Yaml);
+        Assert.Contains("fake-ip-filter:", compiled.Yaml);
+        Assert.Contains("- localhost", compiled.Yaml);
+        Assert.Contains("+.msftncsi.com", compiled.Yaml);
+        Assert.Contains("+.cn", compiled.Yaml);
+        Assert.Contains("+.bilivideo.com", compiled.Yaml);
+        Assert.Contains("+.bilivideo.cn", compiled.Yaml);
+        Assert.Contains("+.mcdn.bilivideo.cn", compiled.Yaml);
+        Assert.Contains("- GEOIP,cn,DIRECT", compiled.Yaml);
+        Assert.DoesNotContain("- GEOIP,cn,DIRECT,no-resolve", compiled.Yaml);
+        Assert.Contains("hk-edge.example.net", compiled.Yaml);
+    }
+
+    [Theory]
+    [InlineData("mixed", false)]
+    [InlineData("gvisor", false)]
+    [InlineData("system", false)]
+    [InlineData("mixed", true)]
+    public void BundledMihomoBinary_ValidatesCompiledTunAndSnifferYamlSchema(string stack, bool ipv6)
+    {
+        var mihomoExe = Path.Combine(AppContext.BaseDirectory, "core", "mihomo.exe");
+        Assert.True(File.Exists(mihomoExe), $"Bundled mihomo.exe missing at {mihomoExe}");
+
+        var snapshot = WorkspaceRepository.CreateStarterWorkspace();
+        snapshot.RuleSets.Clear();
+        snapshot.Rules.RemoveAll(r => r.Kind is RuleKind.RuleSet or RuleKind.GeoIp or RuleKind.GeoSite);
+        snapshot.Settings.TunStack = stack;
+        snapshot.Settings.TunStrictRoute = false;
+        snapshot.Settings.Ipv6 = ipv6;
+
+        var compiled = MihomoConfigCompiler.Compile(snapshot);
+        Assert.False(compiled.HasErrors);
+
+        var tempDir = Path.Combine(Path.GetTempPath(), $"asyawave_mihomo_tun_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var cfgPath = Path.Combine(tempDir, "runtime.yaml");
+            File.WriteAllText(cfgPath, compiled.Yaml, new UTF8Encoding(false));
+
+            using var proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = mihomoExe,
+                Arguments = $"-t -d \"{tempDir}\" -f \"{cfgPath}\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            });
+            Assert.NotNull(proc);
+            string stdout = proc!.StandardOutput.ReadToEnd();
+            string stderr = proc.StandardError.ReadToEnd();
+            Assert.True(proc.WaitForExit(15000), "mihomo -t timed out");
+            Assert.True(proc.ExitCode == 0, $"mihomo -t failed (exit {proc.ExitCode}):\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}");
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
+        }
+    }
+
+    [Fact]
+    public void MainViewModel_CloseToTrayAndTunStrictRouteDefaults_And_IdempotentDispose()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"asyawave_tray_{Guid.NewGuid():N}");
+        try
+        {
+            using (var vm = new MainViewModel(tempDir))
+            {
+                Assert.True(vm.CloseToTray);
+                Assert.False(vm.TunStrictRoute);
+                Assert.False(vm.Ipv6Enabled);
+
+                vm.CloseToTray = false;
+                vm.Dispose();
+                vm.Dispose(); // Must be idempotent
+            }
+
+            using var vmReloaded = new MainViewModel(tempDir);
+            Assert.False(vmReloaded.CloseToTray);
+            Assert.False(vmReloaded.TunStrictRoute);
+            Assert.False(vmReloaded.Ipv6Enabled);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
+        }
+    }
+
+    [Fact]
+    public void ConnectionFilterEngine_ParsesMihomoSnapshotAndFiltersByProcessRuleHostIpAndModes()
+    {
+        const string json = """
+            {
+              "downloadTotal": 1048576,
+              "uploadTotal": 2048,
+              "connections": [
+                {
+                  "id": "c1",
+                  "metadata": {
+                    "network": "tcp",
+                    "type": "TUN",
+                    "sourceIP": "198.18.0.1",
+                    "destinationIP": "142.250.190.46",
+                    "sourcePort": "51234",
+                    "destinationPort": "443",
+                    "host": "generativelanguage.googleapis.com",
+                    "sniffHost": "generativelanguage.googleapis.com",
+                    "dnsMode": "fake-ip",
+                    "process": "",
+                    "processPath": "C:\\Program Files\\Antigravity\\Antigravity.exe"
+                  },
+                  "upload": 1500,
+                  "download": 524288,
+                  "start": "2026-12-01T10:00:00Z",
+                  "chains": ["VLESS-HK", "DEFAULT"],
+                  "rule": "RuleSet",
+                  "rulePayload": "meta-ai"
+                },
+                {
+                  "id": "c2",
+                  "metadata": {
+                    "network": "udp",
+                    "type": "TUN",
+                    "sourceIP": "198.18.0.1",
+                    "destinationIP": "114.114.114.114",
+                    "sourcePort": "53001",
+                    "destinationPort": "53",
+                    "host": "",
+                    "sniffHost": "baidu.com",
+                    "dnsMode": "normal",
+                    "process": "chrome.exe",
+                    "processPath": "C:\\Program Files\\Google\\Chrome\\chrome.exe"
+                  },
+                  "upload": 548,
+                  "download": 1024,
+                  "start": "2026-12-01T10:01:00Z",
+                  "chains": ["DIRECT"],
+                  "rule": "GeoIP",
+                  "rulePayload": "cn"
+                }
+              ]
+            }
+            """;
+
+        var snap = ConnectionFilterEngine.ParseSnapshotJson(json);
+        Assert.Equal(1048576, snap.DownloadTotal);
+        Assert.Equal(2048, snap.UploadTotal);
+        Assert.Equal(2, snap.Connections.Count);
+        Assert.Equal("Antigravity.exe", snap.Connections[0].DisplayProcess);
+        Assert.Equal("DEFAULT → VLESS-HK", snap.Connections[0].ChainDisplay);
+        Assert.Equal("baidu.com:53", snap.Connections[1].TargetEndpoint);
+
+        // Process filter
+        var byProc = ConnectionFilterEngine.Apply(
+            snap.Connections,
+            new ConnectionFilterCriteria("", ProcessFilter: "Antigravity.exe"),
+            ConnectionSortMode.Newest,
+            out var err1);
+        Assert.Null(err1);
+        Assert.Single(byProc);
+        Assert.Equal("c1", byProc[0].Id);
+
+        // Rule filter
+        var byRule = ConnectionFilterEngine.Apply(
+            snap.Connections,
+            new ConnectionFilterCriteria("", RuleFilter: "GeoIP · cn"),
+            ConnectionSortMode.Newest,
+            out _);
+        Assert.Single(byRule);
+        Assert.Equal("c2", byRule[0].Id);
+
+        // Host / IP scope
+        var byIp = ConnectionFilterEngine.Apply(
+            snap.Connections,
+            new ConnectionFilterCriteria("142.250.", Scope: ConnectionFilterScope.HostIp),
+            ConnectionSortMode.Newest,
+            out _);
+        Assert.Single(byIp);
+        Assert.Equal("c1", byIp[0].Id);
+
+        // Case-sensitive (Aa)
+        var caseFail = ConnectionFilterEngine.Apply(
+            snap.Connections,
+            new ConnectionFilterCriteria("antigravity", Scope: ConnectionFilterScope.Process, CaseSensitive: true),
+            ConnectionSortMode.Newest,
+            out _);
+        Assert.Empty(caseFail);
+
+        // Exact match (ab)
+        var exactHit = ConnectionFilterEngine.Apply(
+            snap.Connections,
+            new ConnectionFilterCriteria("chrome.exe", Scope: ConnectionFilterScope.Process, ExactMatch: true),
+            ConnectionSortMode.Newest,
+            out _);
+        Assert.Single(exactHit);
+        var exactMiss = ConnectionFilterEngine.Apply(
+            snap.Connections,
+            new ConnectionFilterCriteria("chrome", Scope: ConnectionFilterScope.Process, ExactMatch: true),
+            ConnectionSortMode.Newest,
+            out _);
+        Assert.Empty(exactMiss);
+
+        // Regex (.*) and invalid regex safety
+        var regexHit = ConnectionFilterEngine.Apply(
+            snap.Connections,
+            new ConnectionFilterCriteria(@"^142\.250\.\d+\.\d+$", Scope: ConnectionFilterScope.HostIp, UseRegex: true),
+            ConnectionSortMode.Newest,
+            out var err2);
+        Assert.Null(err2);
+        Assert.Single(regexHit);
+
+        var regexBad = ConnectionFilterEngine.Apply(
+            snap.Connections,
+            new ConnectionFilterCriteria("[unclosed", UseRegex: true),
+            ConnectionSortMode.Newest,
+            out var err3);
+        Assert.NotNull(err3);
+        Assert.Empty(regexBad);
+
+        // Null connections handling & FormatBytes
+        var nullSnap = ConnectionFilterEngine.ParseSnapshotJson("""{"downloadTotal":0,"uploadTotal":0,"connections":null}""");
+        Assert.Empty(nullSnap.Connections);
+        Assert.Equal("1.00 MB", ConnectionFilterEngine.FormatBytes(1048576));
+    }
+
+    [Fact]
+    public void CoreServiceValidator_RejectsTraversalAndNonRuntimeConfig_AcceptsValidRuntimeDir()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"asyawave_svc_val_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var runtimeYaml = Path.Combine(tempDir, "runtime.yaml");
+            File.WriteAllText(runtimeYaml, "mixed-port: 7890\n");
+
+            Assert.False(CoreServiceValidator.TryValidateStartRequest(tempDir, "../evil.yaml", out _, out _, out _));
+            Assert.False(CoreServiceValidator.TryValidateStartRequest(tempDir, "other.yaml", out _, out _, out _));
+            Assert.False(CoreServiceValidator.TryValidateStartRequest(Path.Combine(tempDir, "missing"), "runtime.yaml", out _, out _, out _));
+            Assert.True(CoreServiceValidator.TryValidateStartRequest(tempDir, "runtime.yaml", out var fullDir, out var fullCfg, out var err));
+            Assert.Equal(string.Empty, err);
+            Assert.Equal(Path.GetFullPath(tempDir), fullDir);
+            Assert.Equal(Path.GetFullPath(runtimeYaml), fullCfg);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
+        }
+    }
+
+    [Fact]
+    public async Task CoreServiceClient_RoundTripPingAndStartValidationOverNamedPipe()
+    {
+        var pipeName = $"AsyaWave.TestPipe.{Guid.NewGuid():N}";
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+
+        var serverTask = Task.Run(async () =>
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                using var server = new System.IO.Pipes.NamedPipeServerStream(
+                    pipeName,
+                    System.IO.Pipes.PipeDirection.InOut,
+                    1,
+                    System.IO.Pipes.PipeTransmissionMode.Byte,
+                    System.IO.Pipes.PipeOptions.Asynchronous);
+
+                await server.WaitForConnectionAsync(cts.Token);
+                using var reader = new StreamReader(server, new UTF8Encoding(false), false, 1024, leaveOpen: true);
+                using var writer = new StreamWriter(server, new UTF8Encoding(false), 1024, leaveOpen: true) { AutoFlush = true };
+
+                var reqJson = await reader.ReadLineAsync(cts.Token);
+                Assert.False(string.IsNullOrWhiteSpace(reqJson));
+                var req = System.Text.Json.JsonSerializer.Deserialize<CoreServiceRequest>(reqJson!,
+                    new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase });
+
+                CoreServiceResponse resp;
+                if (req?.Action == "ping")
+                {
+                    resp = new CoreServiceResponse { Ok = true, Message = "PONG", Version = CoreServiceProtocol.ProtocolVersion };
+                }
+                else
+                {
+                    bool valid = CoreServiceValidator.TryValidateStartRequest(req?.RuntimeDir, req?.ConfigFile, out _, out _, out var err);
+                    resp = new CoreServiceResponse { Ok = valid, Message = err };
+                }
+
+                var respJson = System.Text.Json.JsonSerializer.Serialize(resp,
+                    new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase });
+                await writer.WriteLineAsync(respJson);
+            }
+        }, cts.Token);
+
+        var client = new CoreServiceClient(pipeName);
+        var ping = await client.PingAsync(cts.Token);
+        Assert.NotNull(ping);
+        Assert.True(ping!.Ok);
+        Assert.Equal(CoreServiceProtocol.ProtocolVersion, ping.Version);
+
+        var badStart = await client.StartCoreAsync(Path.Combine(Path.GetTempPath(), $"missing_{Guid.NewGuid():N}"), 1234, cts.Token);
+        Assert.NotNull(badStart);
+        Assert.False(badStart!.Ok);
+
+        await serverTask;
+    }
+
+    [Fact]
+    public void MihomoService_FindAvailablePort_AutomaticallySkipsOccupiedAndExcludedPorts()
+    {
+        using var occupied = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        occupied.Start();
+        int busyPort = ((System.Net.IPEndPoint)occupied.LocalEndpoint).Port;
+        int excludedPort = busyPort < 65535 ? busyPort + 1 : busyPort - 1;
+
+        int chosen = MihomoService.FindAvailablePort(busyPort, checkAnyAddress: false, excludePort: excludedPort);
+
+        Assert.InRange(chosen, 1024, 65535);
+        Assert.NotEqual(busyPort, chosen);
+        Assert.NotEqual(excludedPort, chosen);
+        Assert.True(MihomoService.IsPortAvailable(chosen));
+    }
+
+    [Fact]
+    public void PowerShellProxyCommand_And_AutoStartProxyPersistence_WorkAsExpected()
+    {
+        var cmd = AsyaWave.Desktop.Services.WindowsSystemProxy.BuildPowerShellProxyCommand(7899);
+        Assert.Contains("$env:HTTP_PROXY=\"http://127.0.0.1:7899\"", cmd);
+        Assert.Contains("$env:HTTPS_PROXY=\"http://127.0.0.1:7899\"", cmd);
+        Assert.Contains("$env:ALL_PROXY=\"socks5://127.0.0.1:7899\"", cmd);
+
+        var tempDir = Path.Combine(Path.GetTempPath(), $"asyawave_polish_{Guid.NewGuid():N}");
+        try
+        {
+            using (var vm = new MainViewModel(tempDir))
+            {
+                Assert.False(vm.AutoStartProxy);
+                vm.AutoStartProxy = true;
+                vm.ClearCoreLogs();
+                Assert.Equal("日志已清空", vm.CoreLogsText);
+            }
+
+            using var reloaded = new MainViewModel(tempDir);
+            Assert.True(reloaded.AutoStartProxy);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
+        }
+    }
+
+    [Fact]
+    public async Task AutoSelectGroup_AutomaticallyIncludesNewlyAddedAndImportedNodes_AndRespectsOptOut()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"asyawave_autoinclude_{Guid.NewGuid():N}");
+        try
+        {
+            using var vm = new MainViewModel(tempDir);
+
+            // Legacy null compatibility: UrlTest defaults EffectiveAutoIncludeNewNodes to true
+            var autoGroup = vm.CurrentSnapshotForTest.Groups.First(g => g.Id == "g-auto");
+            autoGroup.AutoIncludeNewNodes = null;
+            Assert.True(autoGroup.EffectiveAutoIncludeNewNodes);
+
+            // 1. Manual node add via SaveNodeForm -> auto-added to g-auto
+            vm.OpenNewNodeModal();
+            vm.NodeFormName = "Manual-TW";
+            vm.NodeFormProtocol = ProxyProtocol.Vless;
+            vm.NodeFormServer = "tw.example.com";
+            vm.NodeFormPort = "443";
+            vm.NodeFormCredential = "11111111-2222-3333-4444-555555555555";
+            vm.SaveNodeForm();
+
+            var manualNode = vm.CurrentSnapshotForTest.Nodes.First(n => n.Name == "Manual-TW");
+            Assert.Contains(manualNode.Id, autoGroup.MemberIds);
+
+            // 2. Import new node via ExecuteImportAsync (with ImportTargetGroupId empty) -> auto-added to g-auto
+            vm.OpenImportModal();
+            vm.ImportText = "trojan://pass123@de.example.com:443?sni=de.example.com#Imported-DE";
+            await vm.ExecuteImportAsync();
+
+            var importedNode = vm.CurrentSnapshotForTest.Nodes.First(n => n.Name == "Imported-DE");
+            Assert.Contains(importedNode.Id, autoGroup.MemberIds);
+            Assert.Equal(1, autoGroup.MemberIds.Count(id => id == importedNode.Id));
+
+            // 3. Opt-out via group modal stops subsequent auto-inclusion
+            vm.OpenEditGroupModal("g-auto");
+            Assert.True(vm.GroupFormAutoIncludeNewNodes);
+            vm.GroupFormAutoIncludeNewNodes = false;
+            vm.SaveGroupForm();
+            Assert.False(autoGroup.EffectiveAutoIncludeNewNodes);
+
+            vm.OpenNewNodeModal();
+            vm.NodeFormName = "After-OptOut";
+            vm.NodeFormServer = "fr.example.com";
+            vm.SaveNodeForm();
+            var optOutNode = vm.CurrentSnapshotForTest.Nodes.First(n => n.Name == "After-OptOut");
+            Assert.DoesNotContain(optOutNode.Id, autoGroup.MemberIds);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
+        }
+    }
+
+    [Fact]
+    public void DragScrollHelper_WheelAndEdgeAutoScroll_ComputeAndClampAccurately()
+    {
+        Assert.Equal(0.0, DragScrollHelper.ComputeWheelScrollOffset(50, 0, -1));
+        Assert.Equal(84.0, DragScrollHelper.ComputeWheelScrollOffset(0, 500, -1, 84));
+        Assert.Equal(500.0, DragScrollHelper.ComputeWheelScrollOffset(470, 500, -1, 84));
+        Assert.Equal(0.0, DragScrollHelper.ComputeWheelScrollOffset(30, 500, 1, 84));
+
+        // Middle of viewport -> no edge auto-scroll
+        Assert.Equal(0.0, DragScrollHelper.ComputeEdgeAutoScrollDelta(300, 600));
+
+        // Top edge -> negative delta, faster closer to 0
+        double topGentle = DragScrollHelper.ComputeEdgeAutoScrollDelta(45, 600, edgeZonePx: 64, minSpeedPx: 3, maxSpeedPx: 18);
+        double topStrong = DragScrollHelper.ComputeEdgeAutoScrollDelta(5, 600, edgeZonePx: 64, minSpeedPx: 3, maxSpeedPx: 18);
+        Assert.True(topGentle < 0);
+        Assert.True(topStrong < topGentle);
+
+        // Bottom edge -> positive delta, faster closer to bottom
+        double botGentle = DragScrollHelper.ComputeEdgeAutoScrollDelta(555, 600, edgeZonePx: 64, minSpeedPx: 3, maxSpeedPx: 18);
+        double botStrong = DragScrollHelper.ComputeEdgeAutoScrollDelta(595, 600, edgeZonePx: 64, minSpeedPx: 3, maxSpeedPx: 18);
+        Assert.True(botGentle > 0);
+        Assert.True(botStrong > botGentle);
+    }
+
+    [Fact]
+    public void SerializeNodeYaml_OutputsSingleNodeSnippetWithoutDialerProxy()
+    {
+        var node = UniversalImportParser.CreateManualNode(
+            "JP-Edge",
+            ProxyProtocol.Vless,
+            "jp.example.com",
+            8443,
+            "11111111-2222-3333-4444-555555555555",
+            "jp.example.com",
+            "auto",
+            "ws",
+            "/ws",
+            tls: true,
+            skipCertVerify: false);
+
+        var yaml = MihomoConfigCompiler.SerializeNodeYaml(node);
+        Assert.Contains("name: JP-Edge", yaml);
+        Assert.Contains("type: vless", yaml);
+        Assert.Contains("server: jp.example.com", yaml);
+        Assert.Contains("port: 8443", yaml);
+        Assert.DoesNotContain("dialer-proxy", yaml);
+    }
+
+    [Fact]
+    public async Task CoreServiceClient_StopCoreAsync_DoesNotDeadlockWhenCalledSyncOverAsyncOnSingleThreadedSyncContext()
+    {
+        var pipeName = $"AsyaWave.DeadlockTest.{Guid.NewGuid():N}";
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+        var serverTask = Task.Run(async () =>
+        {
+            using var server = new System.IO.Pipes.NamedPipeServerStream(
+                pipeName,
+                System.IO.Pipes.PipeDirection.InOut,
+                1,
+                System.IO.Pipes.PipeTransmissionMode.Byte,
+                System.IO.Pipes.PipeOptions.Asynchronous);
+
+            await server.WaitForConnectionAsync(cts.Token).ConfigureAwait(false);
+            using var reader = new StreamReader(server, new UTF8Encoding(false), false, 1024, leaveOpen: true);
+            using var writer = new StreamWriter(server, new UTF8Encoding(false), 1024, leaveOpen: true) { AutoFlush = true };
+            await reader.ReadLineAsync(cts.Token).ConfigureAwait(false);
+            await writer.WriteLineAsync("""{"ok":true,"message":"stopped","running":false,"version":"1.1"}""").ConfigureAwait(false);
+        }, cts.Token);
+
+        // Simulate a blocked single-threaded UI SynchronizationContext (like Avalonia UI thread during Shutdown/Dispose)
+        using var syncCtx = new BlockingSingleThreadSyncContext();
+        var client = new CoreServiceClient(pipeName);
+        CoreServiceResponse? resp = null;
+        var uiThreadDone = new ManualResetEventSlim(false);
+
+        syncCtx.Post(() =>
+        {
+            try
+            {
+                // This used to deadlock before ConfigureAwait(false) when waiting on the blocked UI context!
+                resp = client.StopCoreAsync(cts.Token).GetAwaiter().GetResult();
+            }
+            finally
+            {
+                uiThreadDone.Set();
+            }
+        });
+
+        Assert.True(uiThreadDone.Wait(TimeSpan.FromSeconds(4)), "CoreServiceClient.StopCoreAsync deadlocked on single-threaded SynchronizationContext");
+        Assert.NotNull(resp);
+        Assert.True(resp!.Ok);
+        await serverTask;
+    }
+
+    [Fact]
+    public void UpdateNodePreservingAdvancedConfig_PreservesRealityFlowAndWsHeadersOnEdit()
+    {
+        const string url = "vless://11111111-2222-3333-4444-555555555555@orig.example.com:443?security=reality&sni=www.apple.com&pbk=PUBKEY123&sid=abcd&flow=xtls-rprx-vision&fp=chrome&alpn=h2,http/1.1&type=ws&path=/ws-v2&host=cdn.example.com#OrigName";
+        var node = UniversalImportParser.ParseText(url).Nodes.Single();
+
+        UniversalImportParser.UpdateNodePreservingAdvancedConfig(
+            node,
+            name: "Renamed-Edge",
+            protocol: ProxyProtocol.Vless,
+            server: "new.example.com",
+            port: 8443,
+            credential: "11111111-2222-3333-4444-555555555555",
+            sni: "www.apple.com",
+            cipher: "auto",
+            network: "ws",
+            wsPath: "/ws-v3",
+            tls: true,
+            skipCertVerify: false);
+
+        Assert.Equal("Renamed-Edge", node.Name);
+        Assert.Equal("new.example.com", node.Server);
+        Assert.Equal(8443, node.Port);
+        Assert.Equal("xtls-rprx-vision", node.RawConfig["flow"]?.ToString());
+        Assert.Equal("chrome", node.RawConfig["client-fingerprint"]?.ToString());
+        Assert.True(node.RawConfig.ContainsKey("reality-opts"));
+        var reality = Assert.IsType<Dictionary<string, object?>>(node.RawConfig["reality-opts"]);
+        Assert.Equal("PUBKEY123", reality["public-key"]?.ToString());
+        Assert.Equal("abcd", reality["short-id"]?.ToString());
+
+        var wsOpts = Assert.IsType<Dictionary<string, object?>>(node.RawConfig["ws-opts"]);
+        Assert.Equal("/ws-v3", wsOpts["path"]?.ToString());
+        var headers = Assert.IsType<Dictionary<string, object?>>(wsOpts["headers"]);
+        Assert.Equal("cdn.example.com", headers["Host"]?.ToString());
+    }
+
+    [Fact]
+    public void NetworkDiagnostics_DetectsTunErrorInLogs()
+    {
+        var okLogs = new[] { "time=12:00 level=info msg=\"Start initial configuration\"", "[CORE] Ready" };
+        Assert.False(NetworkDiagnostics.DetectTunErrorInLogs(okLogs, out _));
+
+        var errLogs = new[] { "time=12:00 level=info msg=\"Start\"", "time=12:00 level=error msg=\"Start TUN listening error: Access is denied.\"" };
+        Assert.True(NetworkDiagnostics.DetectTunErrorInLogs(errLogs, out var summary));
+        Assert.Contains("Start TUN listening error", summary);
+    }
+
+    [Fact]
+    public void UniversalImportParser_HandlesMultilineBase64_MalformedLinks_RealityDefaultFp_AndUnknownYamlTypes()
+    {
+        // 1. Multi-line MIME-wrapped Base64 subscription
+        var rawLinks = "vless://11111111-2222-3333-4444-555555555555@a.example.com:443?security=reality&pbk=PK1#R-Node\n" +
+                       "trojan://pw123@b.example.com:443#T-Node";
+        var b64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(rawLinks));
+        var wrappedB64 = b64[..24] + "\r\n" + b64[24..48] + "\n  " + b64[48..];
+        var parsedB64 = UniversalImportParser.ParseText(wrappedB64);
+        Assert.Equal(2, parsedB64.Nodes.Count);
+        Assert.Equal("chrome", parsedB64.Nodes[0].RawConfig["client-fingerprint"]?.ToString());
+
+        // 2. Malformed IPv6 bracket & SS legacy missing colon produce warnings instead of unhandled crashes
+        var bad = UniversalImportParser.ParseText("ss://" + Convert.ToBase64String(Encoding.UTF8.GetBytes("nocolon@1.2.3.4:8388")) + "#BadSS\nss://YWVzLTI1Ni1nY206cGFzcw==@[::1#BadV6");
+        Assert.Empty(bad.Nodes);
+        Assert.Equal(2, bad.Warnings.Count);
+
+        // 3. Unsupported Clash YAML protocols are skipped with warning instead of emitting broken VLESS
+        const string yaml = """
+            proxies:
+              - { name: UnknownSnell, type: snell, server: s.example.com, port: 443, psk: secret }
+              - { name: ValidTrojan, type: trojan, server: t.example.com, port: 443, password: pw }
+            """;
+        var parsedYaml = UniversalImportParser.ParseText(yaml);
+        Assert.Single(parsedYaml.Nodes);
+        Assert.Equal("ValidTrojan", parsedYaml.Nodes[0].Name);
+        Assert.Contains(parsedYaml.Warnings, w => w.Contains("snell", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void MihomoConfigCompiler_DeduplicatesRuleProviders_SanitizesRuleValues_AndTraceRouteStripsPort()
+    {
+        var ws = WorkspaceRepository.CreateStarterWorkspace();
+        ws.RuleSets.Add(new RuleSetSource { Id = "rs-dup-1", Name = "Custom List", DisplayName = "Custom 1", Url = "https://example.com/1.yaml" });
+        ws.RuleSets.Add(new RuleSetSource { Id = "rs-dup-2", Name = "Custom List", DisplayName = "Custom 2", Url = "https://example.com/2.yaml" });
+        ws.Rules.Insert(0, new RuleChip { Id = "r-rs-d1", DisplayName = "D1", Kind = RuleKind.RuleSet, Value = "rs-dup-1", TargetId = "DIRECT", Priority = 1 });
+        ws.Rules.Insert(1, new RuleChip { Id = "r-rs-d2", DisplayName = "D2", Kind = RuleKind.RuleSet, Value = "rs-dup-2", TargetId = "REJECT", Priority = 2 });
+        ws.Rules.Insert(2, new RuleChip { Id = "r-bad-comma", DisplayName = "SanitizeTest", Kind = RuleKind.DomainSuffix, Value = "evil.com,\nextra", TargetId = "DIRECT", Priority = 3 });
+
+        var compiled = MihomoConfigCompiler.Compile(ws);
+        Assert.False(compiled.HasErrors);
+        Assert.Contains("custom-list:", compiled.Yaml);
+        Assert.Contains("custom-list-2:", compiled.Yaml);
+        Assert.Contains("RULE-SET,custom-list,DIRECT", compiled.Yaml);
+        Assert.Contains("RULE-SET,custom-list-2,REJECT", compiled.Yaml);
+        Assert.Contains("DOMAIN-SUFFIX,evil.com,DIRECT", compiled.Yaml);
+        Assert.DoesNotContain("evil.com, extra", compiled.Yaml);
+
+        var trace = MihomoConfigCompiler.TraceRoute(ws, "https://api.openai.com:443/v1/chat?model=gpt");
+        Assert.Equal("api.openai.com", trace.Query);
+        Assert.Contains("r-local-ai", trace.MatchedRuleId);
+    }
+
+    [Fact]
+    public void MainViewModel_SelectGroupAutoSelectsFirstProxy_DeleteGroupCleansFilter_InvalidPortRejected_AndRulePrefixSanitized()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"asyawave_round3_{Guid.NewGuid():N}");
+        try
+        {
+            using var vm = new MainViewModel(tempDir);
+
+            // 1. Select group created with DIRECT should auto-switch SelectedMemberId to first added real node
+            vm.OpenNewGroupModal();
+            vm.GroupFormName = "SmartSelect";
+            vm.GroupFormType = ProxyGroupType.Select;
+            vm.GroupFormWithDirect = true;
+            vm.SaveGroupForm();
+
+            var grp = vm.CurrentSnapshotForTest.Groups.First(g => g.Name == "SmartSelect");
+            Assert.Equal("DIRECT", grp.SelectedMemberId);
+            var firstNode = vm.CurrentSnapshotForTest.Nodes.First();
+            vm.AddNodeToGroup(grp.Id, firstNode.Id);
+            Assert.Equal(firstNode.Id, grp.SelectedMemberId);
+
+            // 2. DeleteGroup clears SelectedRuleTargetFilter and GlobalExitId
+            vm.SelectRuleTargetFilter(grp.Id);
+            vm.CurrentSnapshotForTest.Settings.GlobalExitId = grp.Id;
+            vm.DeleteGroup(grp.Id);
+            Assert.Equal("ALL", vm.SelectedRuleTargetFilter);
+            Assert.Null(vm.CurrentSnapshotForTest.Settings.GlobalExitId);
+
+            // 3. SaveNodeForm rejects out-of-range port instead of silently substituting 443
+            int nodeCountBefore = vm.CurrentSnapshotForTest.Nodes.Count;
+            vm.OpenNewNodeModal();
+            vm.NodeFormName = "BadPort";
+            vm.NodeFormServer = "bad.example.com";
+            vm.NodeFormPort = "99999";
+            vm.SaveNodeForm();
+            Assert.Equal(nodeCountBefore, vm.CurrentSnapshotForTest.Nodes.Count);
+            Assert.True(vm.IsNodeModalOpen);
+            vm.CloseAllModals();
+
+            // 4. SaveRuleForm strips accidental prefix and rejects commas
+            int ruleCountBefore = vm.CurrentSnapshotForTest.Rules.Count;
+            vm.OpenNewRuleModal();
+            vm.RuleFormKind = RuleKind.DomainSuffix;
+            vm.RuleFormValue = "DOMAIN-SUFFIX,bad.example.com,DIRECT";
+            vm.SaveRuleForm();
+            Assert.Equal(ruleCountBefore, vm.CurrentSnapshotForTest.Rules.Count);
+            Assert.True(vm.IsRuleModalOpen);
+
+            vm.RuleFormValue = "DOMAIN-SUFFIX,clean.example.com";
+            vm.SaveRuleForm();
+            Assert.False(vm.IsRuleModalOpen);
+            Assert.Contains(vm.CurrentSnapshotForTest.Rules, r => r.Value == "clean.example.com");
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
+        }
+    }
+
+    [Fact]
+    public void ConnectionFilterEngine_ParseSnapshotJson_SurvivesMalformedJsonGracefully()
+    {
+        var malformed = ConnectionFilterEngine.ParseSnapshotJson("{not-valid-json");
+        Assert.Equal(0, malformed.DownloadTotal);
+        Assert.Equal(0, malformed.UploadTotal);
+        Assert.Empty(malformed.Connections);
+    }
+
+    [Fact]
+    public async Task MihomoService_HydrateCachedRuleSetPaths_And_ConcurrentPipeClientsWorkCleanly()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"asyawave_round1_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(tempDir, "ruleset"));
+        try
+        {
+            var svc = new MihomoService(tempDir, allowCoreService: false);
+            var cachedFile = Path.Combine(tempDir, "ruleset", "meta-cn.mrs");
+            await File.WriteAllBytesAsync(cachedFile, new byte[] { 1, 2, 3, 4 });
+
+            var ws = WorkspaceRepository.CreateStarterWorkspace();
+            var cn = ws.RuleSets.First(r => r.Name == "meta-cn");
+            cn.LocalCachePath = null;
+
+            svc.HydrateCachedRuleSetPaths(ws);
+            Assert.Equal(cachedFile, cn.LocalCachePath);
+            svc.Dispose();
+
+            // Concurrent CoreServiceClient calls over multi-client pipe server
+            var pipeName = $"AsyaWave.ConcurrentPipe.{Guid.NewGuid():N}";
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var serverTask = Task.Run(async () =>
+            {
+                var tasks = new List<Task>();
+                for (int i = 0; i < 4; i++)
+                {
+                    var srv = new System.IO.Pipes.NamedPipeServerStream(
+                        pipeName,
+                        System.IO.Pipes.PipeDirection.InOut,
+                        4,
+                        System.IO.Pipes.PipeTransmissionMode.Byte,
+                        System.IO.Pipes.PipeOptions.Asynchronous);
+                    await srv.WaitForConnectionAsync(cts.Token).ConfigureAwait(false);
+                    tasks.Add(Task.Run(async () =>
+                    {
+                        using (srv)
+                        {
+                            using var r = new StreamReader(srv, new UTF8Encoding(false), false, 1024, leaveOpen: true);
+                            using var w = new StreamWriter(srv, new UTF8Encoding(false), 1024, leaveOpen: true) { AutoFlush = true };
+                            await r.ReadLineAsync(cts.Token).ConfigureAwait(false);
+                            await w.WriteLineAsync("""{"ok":true,"message":"PONG","running":false,"version":"1.1"}""").ConfigureAwait(false);
+                        }
+                    }, cts.Token));
+                }
+                await Task.WhenAll(tasks);
+            }, cts.Token);
+
+            var client = new CoreServiceClient(pipeName);
+            var pings = await Task.WhenAll(
+                client.PingAsync(cts.Token),
+                client.PingAsync(cts.Token),
+                client.PingAsync(cts.Token),
+                client.PingAsync(cts.Token));
+
+            Assert.All(pings, p => Assert.True(p is { Ok: true, Version: "1.1" }));
+            await serverTask;
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
+        }
+    }
+
+    [Fact]
+    public async Task MihomoService_ProbeViaMihomoApiAsync_ReturnsTimeoutWithoutTcpFallbackOn504_AndParsesSuccessDelay()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var serverTask = Task.Run(async () =>
+        {
+            string[] responses =
+            [
+                "HTTP/1.1 504 Gateway Timeout\r\nContent-Type: application/json\r\nContent-Length: 21\r\nConnection: close\r\n\r\n{\"message\":\"Timeout\"}",
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 12\r\nConnection: close\r\n\r\n{\"delay\":92}"
+            ];
+
+            foreach (var resp in responses)
+            {
+                using var client = await listener.AcceptTcpClientAsync(cts.Token);
+                using var stream = client.GetStream();
+                var buf = new byte[1024];
+                _ = await stream.ReadAsync(buf, cts.Token);
+                var bytes = Encoding.ASCII.GetBytes(resp);
+                await stream.WriteAsync(bytes, cts.Token);
+                await stream.FlushAsync(cts.Token);
+            }
+        }, cts.Token);
+
+        using var apiHttp = new HttpClient(new HttpClientHandler { UseProxy = false });
+        var settings = new AppSettings { ApiHost = "127.0.0.1", ApiPort = port };
+
+        var timeoutRes = await MihomoService.ProbeViaMihomoApiAsync(apiHttp, settings, "JP-54211", cts.Token);
+        Assert.Equal((-1, false), timeoutRes);
+
+        var okRes = await MihomoService.ProbeViaMihomoApiAsync(apiHttp, settings, "HK-38723", cts.Token);
+        Assert.Equal((92, false), okRes);
+
+        await serverTask;
+    }
+
+    [Fact]
+    public async Task MainViewModel_NodeLatencyTesting_TracksPerNodeAndGroupTestingStatesConcurrently_AndFormatsTimeout()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"asyawave_teststate_{Guid.NewGuid():N}");
+        try
+        {
+            using var vm = new MainViewModel(tempDir);
+            var hkGate = new TaskCompletionSource<(int, bool)>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var jpGate = new TaskCompletionSource<(int, bool)>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            vm.NodeLatencyTesterOverride = (_, node, _, _) => node.Id switch
+            {
+                "n-hk" => hkGate.Task,
+                "n-jp" => jpGate.Task,
+                _ => Task.FromResult((64, false))
+            };
+
+            var hkTask = vm.TestSingleNodeAsync("n-hk");
+            var hkNodeVm = vm.FilteredNodes.First(n => n.Id == "n-hk");
+            var autoGrpVm = vm.Groups.First(g => g.Id == "g-auto");
+            var defaultGrpVm = vm.Groups.First(g => g.Id == "g-default");
+            var hkChipInAuto = autoGrpVm.Members.First(m => m.MemberId == "n-hk");
+
+            Assert.True(hkNodeVm.IsTesting);
+            Assert.Equal("测速中", hkNodeVm.LatencyText);
+            Assert.True(autoGrpVm.IsTesting);
+            Assert.True(defaultGrpVm.IsTesting);
+            Assert.True(hkChipInAuto.IsTesting);
+            Assert.Equal("测速中...", hkChipInAuto.DisplayLatencyText);
+            Assert.True(vm.IsTestingDelays);
+
+            // Second independent node can start testing concurrently without blocking
+            var jpTask = vm.TestSingleNodeAsync("n-jp");
+            var jpNodeVm = vm.FilteredNodes.First(n => n.Id == "n-jp");
+            Assert.True(jpNodeVm.IsTesting);
+
+            // Finish n-hk with timeout (-1)
+            hkGate.SetResult((-1, false));
+            await hkTask;
+
+            Assert.False(hkNodeVm.IsTesting);
+            Assert.Equal("超时", hkNodeVm.LatencyText);
+            Assert.Equal("", hkNodeVm.LatencyUnit);
+            Assert.True(hkNodeVm.IsTestFlashFail);
+            Assert.True(jpNodeVm.IsTesting);
+            Assert.True(vm.Groups.First(g => g.Id == "g-auto").IsTesting); // n-jp is still in g-auto
+
+            // Finish n-jp with real proxy latency
+            jpGate.SetResult((77, false));
+            await jpTask;
+
+            Assert.False(jpNodeVm.IsTesting);
+            Assert.Equal("77", jpNodeVm.LatencyText);
+            Assert.Equal("MS", jpNodeVm.LatencyUnit);
+            Assert.True(jpNodeVm.IsTestFlashOk);
+            Assert.False(vm.IsTestingDelays);
+
+            var refreshedAuto = vm.Groups.First(g => g.Id == "g-auto");
+            Assert.False(refreshedAuto.IsTesting);
+            Assert.Equal("超时", refreshedAuto.Members.First(m => m.MemberId == "n-hk").DisplayLatencyText);
+            Assert.True(refreshedAuto.Members.First(m => m.MemberId == "n-hk").IsLatencyTimeout);
+            Assert.Equal("77ms", refreshedAuto.Members.First(m => m.MemberId == "n-jp").DisplayLatencyText);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
+        }
+    }
+
+    [Fact]
+    public async Task MainViewModel_AddingOrImportingNodes_AutomaticallyTestsNewNodeLatency()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"asyawave_autotest_{Guid.NewGuid():N}");
+        try
+        {
+            using var vm = new MainViewModel(tempDir);
+            var testedServers = new List<string>();
+            vm.AutoTestNewNodesEnabled = true;
+            vm.NodeLatencyTesterOverride = (_, node, _, _) =>
+            {
+                lock (testedServers)
+                    testedServers.Add(node.Server);
+                return Task.FromResult(node.Server == "imported-bad.example.com" ? (-1, false) : (48, false));
+            };
+
+            // 1. Manual node creation automatically triggers latency test
+            vm.OpenNewNodeModal();
+            vm.NodeFormName = "Auto-Manual";
+            vm.NodeFormProtocol = ProxyProtocol.Vless;
+            vm.NodeFormServer = "manual-new.example.com";
+            vm.NodeFormPort = "443";
+            vm.NodeFormCredential = "11111111-2222-3333-4444-555555555555";
+            vm.SaveNodeForm();
+            await vm.LastAutoTestTask;
+
+            var manualNode = vm.CurrentSnapshotForTest.Nodes.First(n => n.Name == "Auto-Manual");
+            Assert.Equal(48, manualNode.LatencyMs);
+            Assert.Contains("manual-new.example.com", testedServers);
+
+            // 2. Editing connection endpoint clears stale latency and automatically re-tests
+            vm.OpenNodeEditor(manualNode.Id);
+            vm.NodeFormServer = "manual-edited.example.com";
+            vm.SaveNodeForm();
+            await vm.LastAutoTestTask;
+
+            Assert.Equal(48, manualNode.LatencyMs);
+            Assert.Contains("manual-edited.example.com", testedServers);
+
+            // 3. Importing nodes automatically tests every imported node
+            vm.OpenImportModal();
+            vm.ImportText = "trojan://pw123@imported-bad.example.com:443?sni=imported-bad.example.com#Imported-Timeout";
+            await vm.ExecuteImportAsync();
+            await vm.LastAutoTestTask;
+
+            var importedNode = vm.CurrentSnapshotForTest.Nodes.First(n => n.Name == "Imported-Timeout");
+            Assert.Equal(-1, importedNode.LatencyMs);
+            Assert.Contains("imported-bad.example.com", testedServers);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
+        }
+    }
+
+    [Fact]
+    public void SkiaTextHelper_ResolvesValidGlyphsForRelaySlotAndChineseLabels()
+    {
+        string[] samples =
+        [
+            "插入第 01 阶",
+            "移至第 02 阶",
+            "测速中...",
+            "超时",
+            "+ 加一阶",
+            "香港 HK-38723"
+        ];
+
+        foreach (var text in samples)
+        {
+            foreach (var rune in text.EnumerateRunes())
+            {
+                if (Rune.IsWhiteSpace(rune)) continue;
+
+                var resolvedFromMono = SkiaTextHelper.ResolveTypeface(rune.Value, SkiaTextHelper.MonoFont, SkiaTextHelper.UiFont);
+                Assert.NotEqual((ushort)0, resolvedFromMono.GetGlyph(rune.Value));
+
+                var resolvedFromUi = SkiaTextHelper.ResolveTypeface(rune.Value, SkiaTextHelper.UiFont, SkiaTextHelper.UiFont);
+                Assert.NotEqual((ushort)0, resolvedFromUi.GetGlyph(rune.Value));
+            }
+        }
+    }
+
+    [Fact]
+    public void StrategyGroupMembers_AreOrderedNodesThenGroupsThenDirectThenReject_WhileRelayPreservesHopOrder()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"AsyaWave_OrderTest_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            using var vm = new MainViewModel(tempDir);
+
+            // Starter DEFAULT group is normalized on load: Nodes -> Groups -> DIRECT
+            var defaultGrp = vm.Groups.First(g => g.Id == "g-default");
+            Assert.Equal(
+                ["n-jp", "n-hk", "n-is", "g-relay", "g-auto", "DIRECT"],
+                defaultGrp.Members.Select(m => m.MemberId).ToArray());
+
+            // Scrambled additions via AddNodeToGroup always land in Nodes -> Groups -> DIRECT -> REJECT order
+            vm.AddNodeToGroup("g-default", "REJECT");
+            vm.AddNodeToGroup("g-default", "n-sg");
+
+            var updatedDefault = vm.Groups.First(g => g.Id == "g-default");
+            Assert.Equal(
+                ["n-jp", "n-hk", "n-is", "n-sg", "g-relay", "g-auto", "DIRECT", "REJECT"],
+                updatedDefault.Members.Select(m => m.MemberId).ToArray());
+
+            // Compiled YAML emits proxies in the exact same order
+            Assert.Contains("name: DEFAULT", vm.CompiledYaml);
+            var rawDefaultBlock = vm.CompiledYaml.Split("rules:")[0].Split("name: DEFAULT")[1];
+            var nextGroupIdx = rawDefaultBlock.IndexOf("\n  - name:", StringComparison.Ordinal);
+            if (nextGroupIdx >= 0) rawDefaultBlock = rawDefaultBlock[..nextGroupIdx];
+            var idxSg = rawDefaultBlock.IndexOf("新加坡 · 滨海湾", StringComparison.Ordinal);
+            var idxAuto = rawDefaultBlock.IndexOf("自动选择", StringComparison.Ordinal);
+            var idxDirect = rawDefaultBlock.IndexOf("DIRECT", StringComparison.Ordinal);
+            var idxReject = rawDefaultBlock.IndexOf("REJECT", StringComparison.Ordinal);
+            Assert.True(idxSg >= 0 && idxSg < idxAuto && idxAuto < idxDirect && idxDirect < idxReject);
+
+            // OpenMemberPicker sections follow 节点 -> 策略组 -> 系统策略 (DIRECT, REJECT)
+            vm.OpenMemberPicker("g-default");
+            var sectionsInOrder = vm.MemberPickerItems.Select(x => x.Section).Distinct().ToArray();
+            Assert.Equal(["节点", "策略组", "系统策略"], sectionsInOrder);
+            Assert.Equal(["DIRECT", "REJECT"], vm.MemberPickerItems.Where(x => x.Section == "系统策略").Select(x => x.Id).ToArray());
+
+            // Relay chains preserve exact user-defined hop sequence untouched
+            var relayGrp = vm.Groups.First(g => g.Id == "g-relay");
+            Assert.Equal(["n-hk", "n-jp", "n-us"], relayGrp.RelayHops.Select(h => h.NodeId).ToArray());
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
+        }
+    }
+
+    [Fact]
+    public void WorkspaceRepository_MigratesLegacyGeoIpCnNoResolveAndMetaRulesetMirror()
+    {
+        var dbPath = Path.Combine(Path.GetTempPath(), $"AsyaWave_Migrate_{Guid.NewGuid():N}.db");
+        try
+        {
+            var repo = new WorkspaceRepository(dbPath);
+            var legacy = WorkspaceRepository.CreateStarterWorkspace();
+            var cnGeoIp = legacy.Rules.First(r => r.Id == "r-geo-cnip");
+            cnGeoIp.NoResolve = true;
+            var rsCn = legacy.RuleSets.First(r => r.Id == "rs-meta-cn");
+            rsCn.Url = "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/cn.mrs";
+            repo.Save(legacy);
+
+            var reloaded = new WorkspaceRepository(dbPath).LoadOrCreateDefault();
+            var healedGeo = reloaded.Rules.First(r => r.Id == "r-geo-cnip");
+            Assert.False(healedGeo.NoResolve);
+
+            var healedRs = reloaded.RuleSets.First(r => r.Id == "rs-meta-cn");
+            Assert.Equal("https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/cn.mrs", healedRs.Url);
+
+            var compiled = MihomoConfigCompiler.Compile(reloaded);
+            Assert.Contains("- GEOIP,cn,DIRECT", compiled.Yaml);
+            Assert.DoesNotContain("- GEOIP,cn,DIRECT,no-resolve", compiled.Yaml);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            if (File.Exists(dbPath)) File.Delete(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task MihomoService_VerifyRuntimeTunState_RetriesTransientTunEnableFalseUntilActive()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"AsyaWave_TunVerify_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        int httpCallCount = 0;
+        var serverTask = Task.Run(async () =>
+        {
+            while (!cts.IsCancellationRequested && Volatile.Read(ref httpCallCount) < 4)
+            {
+                try
+                {
+                    using var client = await listener.AcceptTcpClientAsync(cts.Token);
+                    using var stream = client.GetStream();
+                    var buf = new byte[1024];
+                    _ = await stream.ReadAsync(buf, cts.Token);
+                    int n = Interlocked.Increment(ref httpCallCount);
+                    var body = n <= 2
+                        ? "{\"tun\":{\"enable\":false,\"stack\":\"System\"}}"
+                        : "{\"tun\":{\"enable\":true,\"stack\":\"System\"}}";
+                    var resp = $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {Encoding.UTF8.GetByteCount(body)}\r\nConnection: close\r\n\r\n{body}";
+                    var bytes = Encoding.UTF8.GetBytes(resp);
+                    await stream.WriteAsync(bytes, cts.Token);
+                    await stream.FlushAsync(cts.Token);
+                }
+                catch (OperationCanceledException) { break; }
+            }
+        }, cts.Token);
+
+        try
+        {
+            using var svc = new MihomoService(tempDir, allowCoreService: false);
+            var settings = new AppSettings { ApiHost = "127.0.0.1", ApiPort = port, TunStack = "system" };
+            int adapterCalls = 0;
+
+            await svc.VerifyRuntimeTunStateForTestAsync(
+                settings,
+                [],
+                [],
+                adapterUpCheck: _ => Interlocked.Increment(ref adapterCalls) >= 3,
+                maxAttempts: 6,
+                retryDelayMs: 30,
+                ct: cts.Token);
+
+            cts.Cancel();
+            Assert.True(svc.ActualTunActive);
+            Assert.Equal("System", svc.ActualTunStack);
+            Assert.Null(svc.LastTunWarning);
+            Assert.True(httpCallCount >= 3);
+            try { await serverTask; } catch { /* ignore */ }
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
+        }
+    }
+
+    private sealed class BlockingSingleThreadSyncContext : SynchronizationContext, IDisposable
+    {
+        private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback Callback, object? State)> _queue = new();
+        private readonly Thread _thread;
+
+        public BlockingSingleThreadSyncContext()
+        {
+            _thread = new Thread(() =>
+            {
+                SetSynchronizationContext(this);
+                foreach (var (cb, state) in _queue.GetConsumingEnumerable())
+                    cb(state);
+            })
+            {
+                IsBackground = true
+            };
+            _thread.Start();
+        }
+
+        public void Post(Action action) => Post(_ => action(), null);
+        public override void Post(SendOrPostCallback d, object? state) => _queue.Add((d, state));
+        public override void Send(SendOrPostCallback d, object? state)
+        {
+            using var ev = new ManualResetEventSlim(false);
+            Post(_ => { try { d(state); } finally { ev.Set(); } }, null);
+            ev.Wait();
+        }
+        public void Dispose() => _queue.CompleteAdding();
+    }
+}

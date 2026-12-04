@@ -1,0 +1,67 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>13</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\asyawave.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <AssemblyName>AsyaWave</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.23" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\asyawave.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AsyaWave.Core.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AsyaWave.Core\AsyaWave.Core.csproj" />
+    <ProjectReference Include="..\AsyaWave.Service\AsyaWave.Service.csproj" ReferenceOutputAssembly="false" OutputItemType="None" />
+  </ItemGroup>
+
+  <Target Name="CopyAsyaWaveService" AfterTargets="Build">
+    <ItemGroup>
+      <AsyaWaveServiceFiles Include="..\AsyaWave.Service\bin\$(Configuration)\net9.0-windows\AsyaWave.Service.exe" />
+      <AsyaWaveServiceFiles Include="..\AsyaWave.Service\bin\$(Configuration)\net9.0-windows\AsyaWave.Service.dll" />
+      <AsyaWaveServiceFiles Include="..\AsyaWave.Service\bin\$(Configuration)\net9.0-windows\AsyaWave.Service.runtimeconfig.json" />
+      <AsyaWaveServiceFiles Include="..\AsyaWave.Service\bin\$(Configuration)\net9.0-windows\AsyaWave.Service.deps.json" />
+    </ItemGroup>
+    <MakeDir Directories="$(OutDir)service" />
+    <Copy SourceFiles="@(AsyaWaveServiceFiles)" DestinationFolder="$(OutDir)service" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="CopyAsyaWaveServiceOnPublish" AfterTargets="Publish" Condition="!Exists('$(PublishDir)service\AsyaWave.Service.exe') and Exists('..\AsyaWave.Service\bin\$(Configuration)\net9.0-windows\AsyaWave.Service.exe')">
+    <ItemGroup>
+      <AsyaWavePublishServiceFiles Include="..\AsyaWave.Service\bin\$(Configuration)\net9.0-windows\AsyaWave.Service.exe" />
+      <AsyaWavePublishServiceFiles Include="..\AsyaWave.Service\bin\$(Configuration)\net9.0-windows\AsyaWave.Service.dll" Condition="Exists('..\AsyaWave.Service\bin\$(Configuration)\net9.0-windows\AsyaWave.Service.dll')" />
+      <AsyaWavePublishServiceFiles Include="..\AsyaWave.Service\bin\$(Configuration)\net9.0-windows\AsyaWave.Service.runtimeconfig.json" Condition="Exists('..\AsyaWave.Service\bin\$(Configuration)\net9.0-windows\AsyaWave.Service.runtimeconfig.json')" />
+      <AsyaWavePublishServiceFiles Include="..\AsyaWave.Service\bin\$(Configuration)\net9.0-windows\AsyaWave.Service.deps.json" Condition="Exists('..\AsyaWave.Service\bin\$(Configuration)\net9.0-windows\AsyaWave.Service.deps.json')" />
+    </ItemGroup>
+    <MakeDir Directories="$(PublishDir)service" />
+    <Copy SourceFiles="@(AsyaWavePublishServiceFiles)" DestinationFolder="$(PublishDir)service" SkipUnchangedFiles="true" />
+  </Target>
+
+  <ItemGroup>
+    <Content Include="core\mihomo.exe" Condition="Exists('core\mihomo.exe')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+
+</Project>
