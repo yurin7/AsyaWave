@@ -345,6 +345,12 @@
                           </StackPanel>
 
                           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <Button Content="重置链路" Classes="ghost-btn"
+                                    IsVisible="{Binding IsRelay}"
+                                    IsEnabled="{Binding !IsTesting}"
+                                    ToolTip.Tip="断开该链式组卡死的旧连接并重新测速全链路"
+                                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ResetRelayGroupConnectionsCommand}"
+                                    CommandParameter="{Binding Id}" />
                             <Button Classes="ghost-btn"
                                     Classes.testing="{Binding IsTesting}"
                                     IsEnabled="{Binding !IsTesting}"
@@ -928,9 +934,9 @@
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="14,0,0,0" VerticalAlignment="Center">
               <ComboBox Classes="sharp-combo" Width="190" MinHeight="30" Padding="9,4"
+                        PlaceholderText="全部进程"
                         ItemsSource="{Binding ConnectionProcessOptions}"
-                        SelectedValue="{Binding SelectedConnectionProcess}"
-                        SelectedValueBinding="{ReflectionBinding Value}">
+                        SelectedItem="{Binding SelectedConnectionProcessOption}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:ConnectionFilterOption">
                     <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
@@ -939,9 +945,9 @@
               </ComboBox>
 
               <ComboBox Classes="sharp-combo" Width="215" MinHeight="30" Padding="9,4"
+                        PlaceholderText="全部规则"
                         ItemsSource="{Binding ConnectionRuleOptions}"
-                        SelectedValue="{Binding SelectedConnectionRule}"
-                        SelectedValueBinding="{ReflectionBinding Value}">
+                        SelectedItem="{Binding SelectedConnectionRuleOption}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:ConnectionFilterOption">
                     <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
@@ -973,9 +979,12 @@
             <Border Width="54" Height="54" Background="{StaticResource InkBrush}" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" CornerRadius="4" HorizontalAlignment="Center">
               <TextBlock Text="▭" FontSize="24" Foreground="{StaticResource AshBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
-            <TextBlock Text="空空如也" FontSize="15" FontWeight="Medium" Foreground="{StaticResource AshBrush}" HorizontalAlignment="Center" />
-            <TextBlock Text="启动代理后将在此实时显示各软件的网络连接；可点击进程、规则或输入 IP/网址筛选"
+            <TextBlock Text="{Binding ConnectionsEmptyTitle}" FontSize="15" FontWeight="Medium" Foreground="{StaticResource AshBrush}" HorizontalAlignment="Center" />
+            <TextBlock Text="{Binding ConnectionsEmptySubtitle}"
                        FontSize="12" Foreground="{StaticResource DimBrush}" HorizontalAlignment="Center" />
+            <Button Content="重置筛选" Classes="sharp-btn" HorizontalAlignment="Center" Margin="0,4,0,0"
+                    IsVisible="{Binding HasActiveConnectionFilters}"
+                    Command="{Binding ClearConnectionFiltersCommand}" />
           </StackPanel>
 
           <!-- Live List -->
@@ -2063,7 +2072,7 @@
               <SelectableTextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SelectedConnectionDetail.ProcessName}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" Foreground="{StaticResource IceBrush}" Margin="0,0,0,8" />
 
               <TextBlock Grid.Row="1" Grid.Column="0" Text="进程路径" FontSize="12" Foreground="{StaticResource AshBrush}" Margin="0,0,0,8" />
-              <SelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SelectedConnectionDetail.ProcessPath}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource BoneBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
+              <SelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SelectedConnectionDetail.ProcessPathDisplay}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource BoneBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
 
               <TextBlock Grid.Row="2" Grid.Column="0" Text="目标地址" FontSize="12" Foreground="{StaticResource AshBrush}" Margin="0,0,0,8" />
               <SelectableTextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SelectedConnectionDetail.TargetEndpoint}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" Foreground="{StaticResource BoneBrightBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
@@ -2102,6 +2111,7 @@
             <StackPanel Orientation="Horizontal" Spacing="8">
               <Button Content="复制目标" Classes="sharp-btn" Click="OnCopyConnectionTargetClicked" />
               <Button Content="按进程建规则" Classes="sharp-btn"
+                      IsVisible="{Binding SelectedConnectionDetail.CanCreateProcessRule, FallbackValue=False}"
                       Command="{Binding CreateRuleFromConnectionProcessCommand}"
                       CommandParameter="{Binding SelectedConnectionDetail}" />
               <Button Content="按域名建规则" Classes="sharp-btn"

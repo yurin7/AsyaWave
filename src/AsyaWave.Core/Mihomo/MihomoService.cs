@@ -94,7 +94,7 @@ public sealed class MihomoService : IDisposable
         // Local controller REST calls MUST bypass system proxy so closing or reconfiguring proxy never hangs
         _apiHttp = new HttpClient(new HttpClientHandler { UseProxy = false })
         {
-            Timeout = TimeSpan.FromSeconds(6)
+            Timeout = TimeSpan.FromSeconds(12)
         };
     }
 
@@ -663,18 +663,22 @@ public sealed class MihomoService : IDisposable
         HttpClient apiHttp,
         AppSettings settings,
         string mihomoProxyName,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        int timeoutMs = 4000)
     {
         try
         {
-            var url = $"http://{settings.ApiHost}:{settings.ApiPort}/proxies/{Uri.EscapeDataString(mihomoProxyName)}/delay?timeout=4000&url=https://www.gstatic.com/generate_204";
+            var clampedTimeout = Math.Clamp(timeoutMs, 1000, 15000);
+            var url = $"http://{settings.ApiHost}:{settings.ApiPort}/proxies/{Uri.EscapeDataString(mihomoProxyName)}/delay?timeout={clampedTimeout}&url=https://www.gstatic.com/generate_204";
             using var req = new HttpRequestMessage(HttpMethod.Get, url);
             ApplyAuthHeader(req, settings);
-            using var resp = await apiHttp.SendAsync(req, ct).ConfigureAwait(false);
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(clampedTimeout + 2000);
+            using var resp = await apiHttp.SendAsync(req, timeoutCts.Token).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode)
                 return (-1, false);
 
-            var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            var json = await resp.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
             using var doc = JsonDocument.Parse(json);
             if (doc.RootElement.TryGetProperty("delay", out var d) && d.TryGetInt32(out var ms) && ms > 0)
                 return (ms, false);
@@ -689,6 +693,17 @@ public sealed class MihomoService : IDisposable
         {
             return (-1, false);
         }
+    }
+
+    public async Task<(int LatencyMs, bool IsApprox)> ProbeProxyDelayAsync(
+        AppSettings settings,
+        string mihomoProxyName,
+        int timeoutMs = 6000,
+        CancellationToken ct = default)
+    {
+        if (!IsRunning || string.IsNullOrWhiteSpace(mihomoProxyName))
+            return (-1, false);
+        return await ProbeViaMihomoApiAsync(_apiHttp, settings, mihomoProxyName, ct, timeoutMs).ConfigureAwait(false);
     }
 
     public async Task<(int LatencyMs, bool IsApprox)> TestNodeLatencyAsync(AppSettings settings, ProxyNode node, string? mihomoProxyName = null, CancellationToken ct = default)

@@ -329,10 +329,17 @@ public sealed partial class SubscriptionItemViewModel : ObservableObject
     partial void OnIsSyncingChanged(bool value) => OnPropertyChanged(nameof(SyncButtonText));
 }
 
-public sealed class ConnectionFilterOption
+public sealed class ConnectionFilterOption : IEquatable<ConnectionFilterOption>
 {
     public required string Value { get; init; }
     public required string Label { get; init; }
+
+    public bool Equals(ConnectionFilterOption? other) =>
+        other is not null && string.Equals(Value, other.Value, StringComparison.OrdinalIgnoreCase);
+
+    public override bool Equals(object? obj) => obj is ConnectionFilterOption other && Equals(other);
+    public override int GetHashCode() => StringComparer.OrdinalIgnoreCase.GetHashCode(Value ?? string.Empty);
+    public override string ToString() => Label;
 }
 
 public sealed class ConnectionItemViewModel
@@ -342,6 +349,15 @@ public sealed class ConnectionItemViewModel
     public string ProcessName => Model.DisplayProcess;
     public string ProcessPath => Model.ProcessPath;
     public bool HasProcessPath => !string.IsNullOrWhiteSpace(Model.ProcessPath);
+    public bool IsInner => Model.IsInner;
+    public bool CanCreateProcessRule =>
+        !Model.IsInner && (!string.IsNullOrWhiteSpace(Model.Process) || !string.IsNullOrWhiteSpace(Model.ProcessPath));
+    public string ProcessPathDisplay =>
+        !string.IsNullOrWhiteSpace(Model.ProcessPath)
+            ? Model.ProcessPath
+            : Model.IsInner
+                ? "Mihomo 内核发起的内部连接（链式代理拨号 / 测速 / DNS / 规则更新）"
+                : "无进程路径（系统内核连接或短连接已退出）";
     public string TargetEndpoint => Model.TargetEndpoint;
     public string Host => Model.Host;
     public bool HasHost => !string.IsNullOrWhiteSpace(Model.Host);

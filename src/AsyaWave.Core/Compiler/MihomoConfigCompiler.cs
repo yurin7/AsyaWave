@@ -45,6 +45,7 @@ public static class MihomoConfigCompiler
 {
     private static readonly ISerializer YamlSerializer = new SerializerBuilder()
         .ConfigureDefaultValuesHandling(DefaultValuesHandling.OmitNull)
+        .DisableAliases()
         .Build();
 
     private static readonly string[] DomesticLiveAndCdnDomains =
@@ -387,7 +388,7 @@ public static class MihomoConfigCompiler
                 {
                     var chainProxyName = AllocateUniqueName($"__chain_{safePrefix}_{i + 1}", "chain");
                     var dialer = i > 0 ? chainNames[i - 1] : null;
-                    compiledProxies.Add(BuildProxyDictionary(hopNodes[i], chainProxyName, dialer));
+                    compiledProxies.Add(BuildProxyDictionary(hopNodes[i], chainProxyName, dialer, isRelayChainHop: true));
                     chainNames.Add(chainProxyName);
                 }
 
@@ -686,6 +687,9 @@ public static class MihomoConfigCompiler
             ["ipv6"] = snapshot.Settings.Ipv6,
             ["unified-delay"] = true,
             ["tcp-concurrent"] = true,
+            ["disable-keep-alive"] = false,
+            ["keep-alive-idle"] = 15,
+            ["keep-alive-interval"] = 15,
             ["find-process-mode"] = "always",
             ["external-controller"] = $"{snapshot.Settings.ApiHost}:{snapshot.Settings.ApiPort}",
             ["secret"] = snapshot.Settings.ApiSecret,
@@ -1112,7 +1116,11 @@ public static class MihomoConfigCompiler
         return dns;
     }
 
-    private static Dictionary<string, object?> BuildProxyDictionary(ProxyNode node, string mihomoName, string? dialerProxy)
+    private static Dictionary<string, object?> BuildProxyDictionary(
+        ProxyNode node,
+        string mihomoName,
+        string? dialerProxy,
+        bool isRelayChainHop = false)
     {
         var dict = new Dictionary<string, object?>
         {
@@ -1127,14 +1135,49 @@ public static class MihomoConfigCompiler
             if (kv.Key.Equals("name", StringComparison.OrdinalIgnoreCase) ||
                 kv.Key.Equals("dialer-proxy", StringComparison.OrdinalIgnoreCase))
                 continue;
+            if (isRelayChainHop && kv.Key.Equals("smux", StringComparison.OrdinalIgnoreCase))
+                continue;
             if (kv.Value is not null)
-                dict[kv.Key] = kv.Value;
+                dict[kv.Key] = DeepCloneYamlValue(kv.Value);
         }
 
         if (!string.IsNullOrWhiteSpace(dialerProxy))
             dict["dialer-proxy"] = dialerProxy;
 
         return dict;
+    }
+
+    private static object? DeepCloneYamlValue(object? value)
+    {
+        if (value is IDictionary<string, object?> strDict)
+        {
+            var copy = new Dictionary<string, object?>(strDict.Count, StringComparer.Ordinal);
+            foreach (var kv in strDict)
+                copy[kv.Key] = DeepCloneYamlValue(kv.Value);
+            return copy;
+        }
+        if (value is System.Collections.IDictionary rawDict)
+        {
+            var copy = new Dictionary<object, object?>(rawDict.Count);
+            foreach (System.Collections.DictionaryEntry entry in rawDict)
+                copy[entry.Key] = DeepCloneYamlValue(entry.Value);
+            return copy;
+        }
+        if (value is IList<object?> list)
+        {
+            var copy = new List<object?>(list.Count);
+            foreach (var item in list)
+                copy.Add(DeepCloneYamlValue(item));
+            return copy;
+        }
+        if (value is System.Collections.IList rawList && value is not string)
+        {
+            var copy = new List<object?>(rawList.Count);
+            foreach (var item in rawList)
+                copy.Add(DeepCloneYamlValue(item));
+            return copy;
+        }
+        return value;
     }
 
     private static string ResolveTargetName(string targetId, Dictionary<string, string> nameMap, string fallbackId, CompiledMihomoOutput output)

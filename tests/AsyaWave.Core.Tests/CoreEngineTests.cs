@@ -1753,6 +1753,132 @@ public class CoreEngineTests
         }
     }
 
+    [Fact]
+    public void ConnectionRecord_InnerConnection_DisplaysMihomoInternalLabelsAndDisablesProcessRule()
+    {
+        const string json = """
+        {
+          "downloadTotal": 0,
+          "uploadTotal": 569,
+          "connections": [
+            {
+              "id": "inner-1",
+              "upload": 569,
+              "download": 0,
+              "start": "2026-12-05T13:30:28Z",
+              "chains": ["__chain_jp-jp_1"],
+              "rule": "",
+              "rulePayload": "",
+              "metadata": {
+                "network": "tcp",
+                "type": "Inner",
+                "sourceIP": "",
+                "destinationIP": "45.192.242.44",
+                "sourcePort": "",
+                "destinationPort": "54211",
+                "host": "",
+                "dnsMode": "normal",
+                "process": "",
+                "processPath": ""
+              }
+            }
+          ]
+        }
+        """;
+
+        var snap = ConnectionFilterEngine.ParseSnapshotJson(json);
+        var conn = Assert.Single(snap.Connections);
+        Assert.True(conn.IsInner);
+        Assert.Equal("内核内部 (Mihomo)", conn.DisplayProcess);
+        Assert.Equal("内部连接 (INNER)", conn.DisplayRule);
+
+        var vmItem = new ConnectionItemViewModel(conn);
+        Assert.False(vmItem.CanCreateProcessRule);
+        Assert.Contains("Mihomo", vmItem.ProcessPathDisplay);
+    }
+
+    [Fact]
+    public void MainViewModel_ConnectionFilterOptions_StayPopulatedAndNeverBlankAcrossLiveSnapshots()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"asyawave_conn_filter_{Guid.NewGuid():N}");
+        try
+        {
+            using var vm = new MainViewModel(tempDir);
+            vm.SwitchTab(3);
+
+            var snap1 = new ConnectionsSnapshot(100, 50, [
+                new ConnectionRecord { Id = "c1", Process = "alpha.exe", Rule = "Match", Host = "a.com", DestinationPort = "443" },
+                new ConnectionRecord { Id = "c2", Process = "beta.exe", Rule = "RuleSet", RulePayload = "meta-google", Host = "b.com", DestinationPort = "443" }
+            ]);
+            vm.ApplyConnectionsSnapshotForTest(snap1);
+
+            Assert.Equal("全部进程", vm.ConnectionProcessOptions[0].Label);
+            Assert.Equal("全部规则", vm.ConnectionRuleOptions[0].Label);
+            Assert.Equal(string.Empty, vm.SelectedConnectionProcessOption?.Value);
+            Assert.Equal(string.Empty, vm.SelectedConnectionRuleOption?.Value);
+
+            vm.FilterByConnectionProcess("alpha.exe");
+            Assert.Equal("alpha.exe", vm.SelectedConnectionProcess);
+            Assert.Equal("alpha.exe", vm.SelectedConnectionProcessOption?.Value);
+            Assert.Single(vm.FilteredConnections);
+
+            // Next live snapshot replaces active processes: alpha.exe disappears from active list
+            var snap2 = new ConnectionsSnapshot(200, 100, [
+                new ConnectionRecord { Id = "c3", Process = "gamma.exe", Rule = "GeoIP", RulePayload = "cn", Host = "c.cn", DestinationPort = "443" }
+            ]);
+            vm.ApplyConnectionsSnapshotForTest(snap2);
+
+            Assert.Equal("全部进程", vm.ConnectionProcessOptions[0].Label);
+            Assert.Equal("全部规则", vm.ConnectionRuleOptions[0].Label);
+            Assert.Equal("alpha.exe", vm.SelectedConnectionProcess);
+            Assert.Equal("alpha.exe", vm.SelectedConnectionProcessOption?.Value);
+            Assert.Equal(string.Empty, vm.SelectedConnectionRuleOption?.Value);
+            Assert.Empty(vm.FilteredConnections);
+            Assert.Equal("当前筛选条件下暂无连接", vm.ConnectionsEmptyTitle);
+
+            vm.ClearConnectionFiltersCommand.Execute(null);
+            Assert.Equal("全部进程", vm.SelectedConnectionProcessOption?.Label);
+            Assert.Equal("全部规则", vm.SelectedConnectionRuleOption?.Label);
+            Assert.Single(vm.FilteredConnections);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
+        }
+    }
+
+    [Fact]
+    public void Compile_EmitsKeepAliveWithoutYamlAliasesAndStripsSmuxFromRelayHops()
+    {
+        var snapshot = WorkspaceRepository.CreateStarterWorkspace();
+        var sharedRealityOpts = new Dictionary<string, object?>
+        {
+            ["public-key"] = "test-public-key",
+            ["short-id"] = "abcd"
+        };
+        var relay = snapshot.Groups.First(g => g.Type == ProxyGroupType.Relay);
+        var hop0 = snapshot.Nodes.First(n => n.Id == relay.MemberIds[0]);
+        var hop1 = snapshot.Nodes.First(n => n.Id == relay.MemberIds[1]);
+        hop0.RawConfig["reality-opts"] = sharedRealityOpts;
+        hop1.RawConfig["reality-opts"] = sharedRealityOpts;
+        hop1.RawConfig["smux"] = new Dictionary<string, object?> { ["enabled"] = true };
+
+        var compiled = MihomoConfigCompiler.Compile(snapshot);
+
+        Assert.False(compiled.HasErrors);
+        Assert.Contains("disable-keep-alive: false", compiled.Yaml);
+        Assert.Contains("keep-alive-idle: 15", compiled.Yaml);
+        Assert.Contains("keep-alive-interval: 15", compiled.Yaml);
+        Assert.DoesNotContain("*o0", compiled.Yaml);
+        Assert.DoesNotContain("&o0", compiled.Yaml);
+
+        Assert.True(compiled.RelayChainProxyNamesByGroupId.TryGetValue(relay.Id, out var chainNames));
+        var tailIdx = compiled.Yaml.IndexOf($"name: {chainNames[1]}", StringComparison.Ordinal);
+        Assert.True(tailIdx >= 0);
+        var tailSection = compiled.Yaml[tailIdx..Math.Min(compiled.Yaml.Length, tailIdx + 400)];
+        Assert.DoesNotContain("smux:", tailSection);
+    }
+
     private sealed class BlockingSingleThreadSyncContext : SynchronizationContext, IDisposable
     {
         private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback Callback, object? State)> _queue = new();

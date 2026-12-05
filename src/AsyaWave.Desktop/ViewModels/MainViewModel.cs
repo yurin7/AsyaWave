@@ -48,6 +48,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private bool _isSyncingConnectionOptions;
     private bool _isSyncingSettings;
     private int _disposed;
+    private readonly Dictionary<string, int> _relayChainLatencyByGroupId = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConnectionFilterOption AllProcessOption = new() { Value = string.Empty, Label = "全部进程" };
+    private static readonly ConnectionFilterOption AllRuleOption = new() { Value = string.Empty, Label = "全部规则" };
 
     public event Action<IReadOnlyList<ProxyNode>, IReadOnlyList<ProxyNode>>? GlobeTopologyChanged;
     public event Action<bool, bool>? CoreRunningVisualChanged;
@@ -184,6 +187,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _connectionRegexError = string.Empty;
     [ObservableProperty] private string _selectedConnectionProcess = string.Empty;
     [ObservableProperty] private string _selectedConnectionRule = string.Empty;
+    [ObservableProperty] private ConnectionFilterOption? _selectedConnectionProcessOption = AllProcessOption;
+    [ObservableProperty] private ConnectionFilterOption? _selectedConnectionRuleOption = AllRuleOption;
     [ObservableProperty] private string _selectedConnectionSort = "newest";
     [ObservableProperty] private bool _hasFilteredConnections;
     [ObservableProperty] private string _connectionsTruncatedNote = string.Empty;
@@ -205,6 +210,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ConnectionFilterCaseSensitive ||
         ConnectionFilterExactMatch ||
         ConnectionFilterUseRegex;
+    public string ConnectionsEmptyTitle =>
+        HasActiveConnectionFilters ? "当前筛选条件下暂无连接" : "空空如也";
+    public string ConnectionsEmptySubtitle =>
+        HasActiveConnectionFilters
+            ? (ShowClosedConnections
+                ? "已关闭记录中无匹配项，可切换「活跃」或点击下方重置筛选"
+                : "当前活跃连接中无匹配项（连接可能已结束，可切换「已关闭」或点击下方重置筛选）")
+            : "启动代理后将在此实时显示各软件的网络连接；可点击进程、规则或输入 IP/网址筛选";
     public string ConnectionSortLabel => SelectedConnectionSort switch
     {
         "download" => "↓ 下载量",
@@ -214,8 +227,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     };
 
     public ObservableCollection<ConnectionItemViewModel> FilteredConnections { get; } = [];
-    public ObservableCollection<ConnectionFilterOption> ConnectionProcessOptions { get; } = [new() { Value = "", Label = "全部进程" }];
-    public ObservableCollection<ConnectionFilterOption> ConnectionRuleOptions { get; } = [new() { Value = "", Label = "全部规则" }];
+    public ObservableCollection<ConnectionFilterOption> ConnectionProcessOptions { get; } = [AllProcessOption];
+    public ObservableCollection<ConnectionFilterOption> ConnectionRuleOptions { get; } = [AllRuleOption];
 
     // ──────────────────────────────────────────────────────────────────
     // View 4: System & Engine + Subscriptions + Logs + YAML Inspector
@@ -1507,7 +1520,95 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             .ToList();
         if (nodes.Count == 0) { ShowToast("该组内暂无可测速节点", "warn"); return; }
         await TestNodesAsync(nodes);
+
+        if (grp.IsRelay && IsCoreRunning &&
+            _lastCompiled.RelayChainProxyNamesByGroupId.TryGetValue(grp.Id, out var chainNames) &&
+            chainNames.Count >= 2)
+        {
+            var tailProxy = chainNames[^1];
+            var (chainMs, _) = await _mihomo.ProbeProxyDelayAsync(_ws.Settings, tailProxy, timeoutMs: 6000);
+            _relayChainLatencyByGroupId[grp.Id] = chainMs;
+
+            PostUi(() =>
+            {
+                var gvm = Groups.FirstOrDefault(g => string.Equals(g.Id, grp.Id, StringComparison.OrdinalIgnoreCase));
+                if (gvm is not null)
+                    gvm.CurrentExitLabel = FormatRelayChainLatencyLabel(chainMs);
+            });
+
+            if (chainMs > 0)
+                ShowToast($"链式全链路可用：{grp.Name} · {chainMs}ms", "ok");
+            else
+                ShowToast($"⚠ 链式全链路超时：{grp.Name}（单节点正常但中转→落地超时，可点「重置链路」）", "warn");
+        }
     }
+
+    [RelayCommand]
+    public async Task ResetRelayGroupConnectionsAsync(string groupId)
+    {
+        var grp = _ws.Groups.FirstOrDefault(g => string.Equals(g.Id, groupId, StringComparison.OrdinalIgnoreCase));
+        if (grp is null || !grp.IsRelay) return;
+
+        if (!IsCoreRunning)
+        {
+            ShowToast("内核尚未启动，无需重置链路连接", "info");
+            return;
+        }
+
+        var matchProxyNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (_lastCompiled.EntityIdToMihomoName.TryGetValue(grp.Id, out var grpMihomoName))
+            matchProxyNames.Add(grpMihomoName);
+        if (_lastCompiled.RelayChainProxyNamesByGroupId.TryGetValue(grp.Id, out var chainNames))
+        {
+            foreach (var name in chainNames)
+                matchProxyNames.Add(name);
+        }
+
+        var staleIds = _activeConnections.Values
+            .Where(c => c.Chains.Any(ch => matchProxyNames.Contains(ch)))
+            .Select(c => c.Id)
+            .ToList();
+
+        int closedCount = 0;
+        foreach (var id in staleIds)
+        {
+            if (await _mihomo.CloseConnectionAsync(_ws.Settings, id))
+            {
+                closedCount++;
+                if (_activeConnections.Remove(id, out var removed))
+                {
+                    _closedConnections.Insert(0, removed with
+                    {
+                        IsClosed = true,
+                        ClosedAt = DateTimeOffset.UtcNow,
+                        UploadSpeedBytesPerSec = 0,
+                        DownloadSpeedBytesPerSec = 0
+                    });
+                }
+            }
+        }
+
+        if (closedCount > 0)
+        {
+            TrimClosedConnections();
+            ActiveConnectionCount = _activeConnections.Count;
+            ClosedConnectionCount = _closedConnections.Count;
+            SyncConnectionFilterOptions();
+            if (ActiveTabIndex == 3)
+                RebuildFilteredConnections();
+        }
+
+        ShowToast(closedCount > 0
+            ? $"已断开「{grp.Name}」{closedCount} 条旧连接，正在复测全链路..."
+            : $"「{grp.Name}」无残留连接，正在复测全链路...", "info");
+
+        await TestGroupNodesAsync(groupId);
+    }
+
+    private static string FormatRelayChainLatencyLabel(int chainMs) =>
+        chainMs > 0
+            ? $"全链路 {chainMs}ms"
+            : "⚠ 全链路超时（可点「重置链路」或检查中转→落地）";
 
     private void ScheduleAutoTestNodes(IEnumerable<string> nodeIds)
     {
@@ -2944,6 +3045,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         foreach (var conn in _activeConnections.Values.Concat(_closedConnections))
         {
+            if (conn.IsInner)
+                continue;
             var pname = (!string.IsNullOrWhiteSpace(conn.Process)
                 ? conn.Process
                 : Path.GetFileName(conn.ProcessPath))?.Trim();
@@ -3851,6 +3954,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(IsShowingActiveConnections));
         OnPropertyChanged(nameof(CloseConnectionsButtonText));
+        OnPropertyChanged(nameof(ConnectionsEmptyTitle));
+        OnPropertyChanged(nameof(ConnectionsEmptySubtitle));
         RebuildFilteredConnections();
     }
 
@@ -3874,34 +3979,71 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RebuildFilteredConnections();
     }
 
-    partial void OnConnectionSearchTextChanged(string value)
+    private void NotifyConnectionFilterUiChanged()
     {
         OnPropertyChanged(nameof(HasActiveConnectionFilters));
+        OnPropertyChanged(nameof(ConnectionsEmptyTitle));
+        OnPropertyChanged(nameof(ConnectionsEmptySubtitle));
+    }
+
+    partial void OnConnectionSearchTextChanged(string value)
+    {
+        NotifyConnectionFilterUiChanged();
         RebuildFilteredConnections();
     }
 
     partial void OnConnectionFilterScopeKeyChanged(string value)
     {
-        OnPropertyChanged(nameof(HasActiveConnectionFilters));
+        NotifyConnectionFilterUiChanged();
         RebuildFilteredConnections();
     }
 
     partial void OnConnectionFilterCaseSensitiveChanged(bool value)
     {
-        OnPropertyChanged(nameof(HasActiveConnectionFilters));
+        NotifyConnectionFilterUiChanged();
         RebuildFilteredConnections();
     }
 
     partial void OnConnectionFilterExactMatchChanged(bool value)
     {
-        OnPropertyChanged(nameof(HasActiveConnectionFilters));
+        NotifyConnectionFilterUiChanged();
         RebuildFilteredConnections();
     }
 
     partial void OnConnectionFilterUseRegexChanged(bool value)
     {
-        OnPropertyChanged(nameof(HasActiveConnectionFilters));
+        NotifyConnectionFilterUiChanged();
         RebuildFilteredConnections();
+    }
+
+    partial void OnSelectedConnectionProcessOptionChanged(ConnectionFilterOption? value)
+    {
+        if (_isSyncingConnectionOptions) return;
+        if (value is null)
+        {
+            var fallback = FindOrEnsureOption(ConnectionProcessOptions, AllProcessOption, SelectedConnectionProcess);
+            _isSyncingConnectionOptions = true;
+            try { SelectedConnectionProcessOption = fallback; }
+            finally { _isSyncingConnectionOptions = false; }
+            return;
+        }
+        if (!string.Equals(SelectedConnectionProcess, value.Value, StringComparison.OrdinalIgnoreCase))
+            SelectedConnectionProcess = value.Value;
+    }
+
+    partial void OnSelectedConnectionRuleOptionChanged(ConnectionFilterOption? value)
+    {
+        if (_isSyncingConnectionOptions) return;
+        if (value is null)
+        {
+            var fallback = FindOrEnsureOption(ConnectionRuleOptions, AllRuleOption, SelectedConnectionRule);
+            _isSyncingConnectionOptions = true;
+            try { SelectedConnectionRuleOption = fallback; }
+            finally { _isSyncingConnectionOptions = false; }
+            return;
+        }
+        if (!string.Equals(SelectedConnectionRule, value.Value, StringComparison.OrdinalIgnoreCase))
+            SelectedConnectionRule = value.Value;
     }
 
     partial void OnSelectedConnectionProcessChanged(string value)
@@ -3909,10 +4051,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (value is null)
         {
             _selectedConnectionProcess = string.Empty;
-            return;
+            value = string.Empty;
+        }
+        var targetOption = FindOrEnsureOption(ConnectionProcessOptions, AllProcessOption, value);
+        if (!ReferenceEquals(SelectedConnectionProcessOption, targetOption))
+        {
+            _isSyncingConnectionOptions = true;
+            try { SelectedConnectionProcessOption = targetOption; }
+            finally { _isSyncingConnectionOptions = false; }
         }
         if (_isSyncingConnectionOptions) return;
-        OnPropertyChanged(nameof(HasActiveConnectionFilters));
+        NotifyConnectionFilterUiChanged();
         RebuildFilteredConnections();
     }
 
@@ -3921,10 +4070,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (value is null)
         {
             _selectedConnectionRule = string.Empty;
-            return;
+            value = string.Empty;
+        }
+        var targetOption = FindOrEnsureOption(ConnectionRuleOptions, AllRuleOption, value);
+        if (!ReferenceEquals(SelectedConnectionRuleOption, targetOption))
+        {
+            _isSyncingConnectionOptions = true;
+            try { SelectedConnectionRuleOption = targetOption; }
+            finally { _isSyncingConnectionOptions = false; }
         }
         if (_isSyncingConnectionOptions) return;
-        OnPropertyChanged(nameof(HasActiveConnectionFilters));
+        NotifyConnectionFilterUiChanged();
         RebuildFilteredConnections();
     }
 
@@ -3967,7 +4123,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void FilterByConnectionProcess(string? processName)
     {
         if (string.IsNullOrWhiteSpace(processName)) return;
-        EnsureOptionExists(ConnectionProcessOptions, _lastProcessOptionKeys, processName);
+        FindOrEnsureOption(ConnectionProcessOptions, AllProcessOption, processName);
         SelectedConnectionProcess = processName;
         ShowToast($"已按进程筛选：{processName}");
     }
@@ -3976,7 +4132,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void FilterByConnectionRule(string? ruleText)
     {
         if (string.IsNullOrWhiteSpace(ruleText)) return;
-        EnsureOptionExists(ConnectionRuleOptions, _lastRuleOptionKeys, ruleText);
+        FindOrEnsureOption(ConnectionRuleOptions, AllRuleOption, ruleText);
         SelectedConnectionRule = ruleText;
         ShowToast($"已按规则筛选：{ruleText}");
     }
@@ -4159,6 +4315,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _closedConnections.RemoveRange(maxClosed, _closedConnections.Count - maxClosed);
     }
 
+    internal void ApplyConnectionsSnapshotForTest(ConnectionsSnapshot snap) => OnConnectionsReceived(snap);
+
     private void SyncConnectionFilterOptions()
     {
         var allConns = _activeConnections.Values.Concat(_closedConnections);
@@ -4172,22 +4330,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (!string.IsNullOrWhiteSpace(SelectedConnectionProcess) &&
             !processes.Contains(SelectedConnectionProcess, StringComparer.OrdinalIgnoreCase))
         {
-            processes.Insert(0, SelectedConnectionProcess);
+            processes.Add(SelectedConnectionProcess);
+            processes.Sort(StringComparer.OrdinalIgnoreCase);
         }
 
         if (!processes.SequenceEqual(_lastProcessOptionKeys, StringComparer.OrdinalIgnoreCase))
         {
             _lastProcessOptionKeys = processes;
-            var keep = SelectedConnectionProcess;
             _isSyncingConnectionOptions = true;
             try
             {
-                ConnectionProcessOptions.Clear();
-                ConnectionProcessOptions.Add(new ConnectionFilterOption { Value = string.Empty, Label = "全部进程" });
-                foreach (var p in processes)
-                    ConnectionProcessOptions.Add(new ConnectionFilterOption { Value = p, Label = p });
-                if (!string.Equals(SelectedConnectionProcess, keep, StringComparison.OrdinalIgnoreCase))
-                    SelectedConnectionProcess = keep;
+                SyncFilterOptionsInPlace(ConnectionProcessOptions, AllProcessOption, processes);
+                var currentOption = FindOrEnsureOption(ConnectionProcessOptions, AllProcessOption, SelectedConnectionProcess);
+                if (!ReferenceEquals(SelectedConnectionProcessOption, currentOption))
+                    SelectedConnectionProcessOption = currentOption;
             }
             finally
             {
@@ -4204,22 +4360,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (!string.IsNullOrWhiteSpace(SelectedConnectionRule) &&
             !rules.Contains(SelectedConnectionRule, StringComparer.OrdinalIgnoreCase))
         {
-            rules.Insert(0, SelectedConnectionRule);
+            rules.Add(SelectedConnectionRule);
+            rules.Sort(StringComparer.OrdinalIgnoreCase);
         }
 
         if (!rules.SequenceEqual(_lastRuleOptionKeys, StringComparer.OrdinalIgnoreCase))
         {
             _lastRuleOptionKeys = rules;
-            var keep = SelectedConnectionRule;
             _isSyncingConnectionOptions = true;
             try
             {
-                ConnectionRuleOptions.Clear();
-                ConnectionRuleOptions.Add(new ConnectionFilterOption { Value = string.Empty, Label = "全部规则" });
-                foreach (var r in rules)
-                    ConnectionRuleOptions.Add(new ConnectionFilterOption { Value = r, Label = r });
-                if (!string.Equals(SelectedConnectionRule, keep, StringComparison.OrdinalIgnoreCase))
-                    SelectedConnectionRule = keep;
+                SyncFilterOptionsInPlace(ConnectionRuleOptions, AllRuleOption, rules);
+                var currentOption = FindOrEnsureOption(ConnectionRuleOptions, AllRuleOption, SelectedConnectionRule);
+                if (!ReferenceEquals(SelectedConnectionRuleOption, currentOption))
+                    SelectedConnectionRuleOption = currentOption;
             }
             finally
             {
@@ -4228,14 +4382,78 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private static void EnsureOptionExists(
+    private static void SyncFilterOptionsInPlace(
         ObservableCollection<ConnectionFilterOption> options,
-        List<string> cachedKeys,
-        string value)
+        ConnectionFilterOption allOption,
+        List<string> desiredKeys)
     {
-        if (options.Any(o => string.Equals(o.Value, value, StringComparison.OrdinalIgnoreCase))) return;
-        options.Add(new ConnectionFilterOption { Value = value, Label = value });
-        cachedKeys.Add(value);
+        if (options.Count == 0 || !ReferenceEquals(options[0], allOption))
+        {
+            options.Remove(allOption);
+            options.Insert(0, allOption);
+        }
+
+        var desiredSet = new HashSet<string>(desiredKeys, StringComparer.OrdinalIgnoreCase);
+        for (int i = options.Count - 1; i >= 1; i--)
+        {
+            if (!desiredSet.Contains(options[i].Value))
+                options.RemoveAt(i);
+        }
+
+        for (int idx = 0; idx < desiredKeys.Count; idx++)
+        {
+            var key = desiredKeys[idx];
+            int targetPos = idx + 1;
+            int existingIdx = -1;
+            for (int j = 1; j < options.Count; j++)
+            {
+                if (string.Equals(options[j].Value, key, StringComparison.OrdinalIgnoreCase))
+                {
+                    existingIdx = j;
+                    break;
+                }
+            }
+
+            if (existingIdx == -1)
+            {
+                options.Insert(Math.Min(targetPos, options.Count), new ConnectionFilterOption { Value = key, Label = key });
+            }
+            else if (existingIdx != targetPos && targetPos < options.Count)
+            {
+                options.Move(existingIdx, targetPos);
+            }
+        }
+    }
+
+    private static ConnectionFilterOption FindOrEnsureOption(
+        ObservableCollection<ConnectionFilterOption> options,
+        ConnectionFilterOption allOption,
+        string? value)
+    {
+        if (options.Count == 0 || !ReferenceEquals(options[0], allOption))
+        {
+            options.Remove(allOption);
+            options.Insert(0, allOption);
+        }
+
+        if (string.IsNullOrWhiteSpace(value))
+            return allOption;
+
+        foreach (var opt in options)
+        {
+            if (string.Equals(opt.Value, value, StringComparison.OrdinalIgnoreCase))
+                return opt;
+        }
+
+        var created = new ConnectionFilterOption { Value = value, Label = value };
+        int insertAt = 1;
+        while (insertAt < options.Count &&
+               StringComparer.OrdinalIgnoreCase.Compare(options[insertAt].Value, value) < 0)
+        {
+            insertAt++;
+        }
+        options.Insert(insertAt, created);
+        return created;
     }
 
     private void RebuildFilteredConnections()
@@ -4584,7 +4802,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private string ComputeGroupCurrentExitLabel(ProxyGroup grp, Dictionary<string, ProxyNode> nodeMap, Dictionary<string, ProxyGroup> groupMap)
     {
-        if (grp.IsRelay) return string.Empty;
+        if (grp.IsRelay)
+        {
+            return _relayChainLatencyByGroupId.TryGetValue(grp.Id, out var chainMs)
+                ? FormatRelayChainLatencyLabel(chainMs)
+                : string.Empty;
+        }
         if (grp.Type == ProxyGroupType.LoadBalance) return grp.MemberIds.Count > 0 ? $"均衡 · {grp.MemberIds.Count} 成员" : string.Empty;
         if (grp.Type == ProxyGroupType.UrlTest)
         {

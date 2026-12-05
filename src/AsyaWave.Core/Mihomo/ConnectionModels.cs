@@ -44,6 +44,9 @@ public sealed record ConnectionRecord
     public DateTimeOffset? ClosedAt { get; init; }
     public bool IsClosed { get; init; }
 
+    public bool IsInner =>
+        string.Equals(InboundType, "Inner", StringComparison.OrdinalIgnoreCase);
+
     public string DisplayHost =>
         !string.IsNullOrWhiteSpace(Host) ? Host :
         !string.IsNullOrWhiteSpace(SniffHost) ? SniffHost :
@@ -55,12 +58,14 @@ public sealed record ConnectionRecord
     public string DisplayProcess =>
         !string.IsNullOrWhiteSpace(Process) ? Process :
         !string.IsNullOrWhiteSpace(ProcessPath) ? Path.GetFileName(ProcessPath) :
+        IsInner ? "内核内部 (Mihomo)" :
         "未知进程";
 
     public string DisplayRule =>
-        string.IsNullOrWhiteSpace(RulePayload)
-            ? (string.IsNullOrWhiteSpace(Rule) ? "MATCH" : Rule)
-            : $"{Rule} · {RulePayload}";
+        !string.IsNullOrWhiteSpace(RulePayload) ? $"{Rule} · {RulePayload}" :
+        !string.IsNullOrWhiteSpace(Rule) ? Rule :
+        IsInner ? "内部连接 (INNER)" :
+        "MATCH";
 
     public string ChainDisplay =>
         Chains.Count > 0 ? string.Join(" → ", Chains) : "DIRECT";
