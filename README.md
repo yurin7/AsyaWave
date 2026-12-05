@@ -66,10 +66,10 @@
 
 ## 自动打包与版本规范
 
-仓库通过 GitHub Actions（[`.github/workflows/release.yml`](.github/workflows/release.yml)）实现全自动版本递增与构建发布：
+仓库通过 GitHub Actions（[`.github/workflows/release.yml`](.github/workflows/release.yml)）实现全自动版本递增与双分支构建发布：
 
-- **每次推送到 `main`**：自动根据提交计数递增预览版本号（`1.0.0-preview.<commit_count>`，PE `FileVersion` 同步递增为 `1.0.<commit_count>.0`），运行全部单元测试，打包 Win-x64 自包含安装包与便携压缩包，并滚动更新至 [`preview`](https://github.com/yurin7/AsyaWave/releases/tag/preview) 预发布版本。
-- **推送 `v*` 标签（如 `v1.0.0`）**：自动构建对应版本号的正式安装包与便携压缩包，并发布为正式 Release（`Latest`）。
+- **推送到 `release` 分支（正式分发版）**：自动构建当前稳定版本的正式安装包与便携压缩包，并发布为 GitHub 正式 Release（`Latest`）。版本号优先采用 [`Directory.Build.props`](Directory.Build.props) 中定义的 `VersionPrefix`；若对应 `v*` 标签已发布过，则自动递增修订号（如 `v1.1.5`），同时继续兼容手动推送 `v*` 标签触发正式发布。
+- **推送到 `main` 分支（测试预览版）**：自动根据提交计数递增预览版本号（`<VersionPrefix>-preview.<commit_count>`，PE `FileVersion` 同步递增为 `<Major>.<Minor>.<commit_count>.0`），运行全部单元测试，打包 Win-x64 自包含安装包与便携压缩包，并滚动更新至 [`preview`](https://github.com/yurin7/AsyaWave/releases/tag/preview) 预发布版本。
 - **Pull Request**：由 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 自动执行完整编译与测试验证。
 
 ---

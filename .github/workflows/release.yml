@@ -1,18 +1,19 @@
 name: build
 
 # 自动打包流水线：
-#   - push 到 main  → 每次提交自动递增版本号（1.0.0-preview.<commit_count> / 1.0.<commit_count>.0），打包并滚动更新 preview 预发布版
-#   - push v* 标签  → 打包对应版本的正式版安装包，发布为 GitHub Release（Latest）
-#   - 手动触发      → 填写 tag 打包正式版，留空打包 preview 版
+#   - push 到 main    → 每次提交自动递增版本号（<VersionPrefix>-preview.<commit_count> / <Major>.<Minor>.<commit_count>.0），打包并滚动更新 preview 测试预发布版
+#   - push 到 release → 自动构建并发布正式分发版（Latest），优先使用 Directory.Build.props 中的版本（若该标签已发布则自动递增修订号）
+#   - push v* 标签   → 打包对应版本的正式版安装包，发布为 GitHub Release（Latest）
+#   - 手动触发        → 填写 tag 打包正式版，留空打包 preview 版
 
 on:
   push:
-    branches: [main]
+    branches: [main, release]
     tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: '正式发布标签（例如 v1.0.0）；留空则自动打包 preview 版'
+        description: '正式发布标签（例如 v1.2.0）；留空则自动打包 preview 版'
         required: false
         type: string
 
@@ -59,6 +60,28 @@ jobs:
           } elseif ($ref.StartsWith("refs/tags/v")) {
               $kind = "release"
               $tag = $refName
+          } elseif ($ref -eq "refs/heads/release") {
+              $kind = "release"
+              $candidateTag = "v$baseVer"
+              $existingTag = (git tag -l $candidateTag).Trim()
+              if ([string]::IsNullOrEmpty($existingTag)) {
+                  $tag = $candidateTag
+              } else {
+                  $tagCommit = (git rev-list -n 1 "refs/tags/$candidateTag").Trim()
+                  $headCommit = (git rev-parse HEAD).Trim()
+                  if ($tagCommit -eq $headCommit) {
+                      $tag = $candidateTag
+                  } else {
+                      $maxPatch = $patch
+                      foreach ($t in (git tag -l "v$major.$minor.*")) {
+                          if ($t.Trim() -match "^v$major\.$minor\.(\d+)$") {
+                              $p = [int]$Matches[1]
+                              if ($p -gt $maxPatch) { $maxPatch = $p }
+                          }
+                      }
+                      $tag = "v$major.$minor.$($maxPatch + 1)"
+                  }
+              }
           } else {
               $kind = "preview"
               $tag = "preview"
@@ -151,6 +174,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           name: ${{ steps.ver.outputs.kind == 'release' && format('AsyaWave {0}', steps.ver.outputs.tag) || format('AsyaWave Preview ({0})', steps.ver.outputs.version) }}
           draft: false
           prerelease: ${{ steps.ver.outputs.kind != 'release' }}
