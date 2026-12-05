@@ -690,25 +690,49 @@ public sealed class RelayBlueprintChainControl : Control
             canvas.Translate(shakeX, 0f);
         }
 
-        // 1. Blueprint Bay Background (calm low-glare Nordic Slate)
+        // 1. Blueprint Bay Background (Mineral Obsidian + 16px schematic dot-matrix grid + corner L-marks)
         var bgCol = snap.ExternalRejected
-            ? new SKColor(34, 20, 23)
-            : (snap.ExternalDragOver ? new SKColor(18, 29, 27) : new SKColor(18, 22, 30));
+            ? new SKColor(34, 18, 19)
+            : (snap.ExternalDragOver ? new SKColor(17, 27, 23) : new SKColor(16, 19, 20));
         using var bgPaint = new SKPaint { Color = bgCol };
         canvas.DrawRect(0, 0, w, h, bgPaint);
+
+        using (var gridDotPaint = new SKPaint { Color = new SKColor(221, 217, 206, 16), IsAntialias = false })
+        {
+            for (float gx = 16f; gx < w - 8f; gx += 16f)
+            {
+                for (float gy = 16f; gy < h - 8f; gy += 16f)
+                    canvas.DrawRect(gx, gy, 1f, 1f, gridDotPaint);
+            }
+        }
 
         using var borderPaint = new SKPaint
         {
             Style = SKPaintStyle.Stroke,
             StrokeWidth = snap.ExternalDragOver ? 1.4f : 1f,
             Color = snap.ExternalRejected
-                ? new SKColor(217, 88, 82, 165)
-                : (snap.ExternalDragOver ? new SKColor(110, 181, 150, 185) : new SKColor(216, 223, 233, 28))
+                ? new SKColor(210, 70, 66, 190)
+                : (snap.ExternalDragOver ? new SKColor(103, 168, 133, 200) : new SKColor(36, 42, 44))
         };
         canvas.DrawRect(0.5f, 0.5f, w - 1f, h - 1f, borderPaint);
 
-        // 2. Glowing Bezier Cables connecting chain[i].OutPin -> chain[i+1].InPin
-        using var wirePaint = new SKPaint { Style = SKPaintStyle.Stroke, IsAntialias = true, StrokeCap = SKStrokeCap.Round };
+        // 4-corner schematic registration L-marks
+        borderPaint.StrokeWidth = 1f;
+        borderPaint.Color = snap.ExternalRejected
+            ? new SKColor(210, 70, 66, 220)
+            : (snap.ExternalDragOver ? new SKColor(103, 168, 133, 220) : new SKColor(56, 65, 68, 180));
+        const float cm = 8f;
+        canvas.DrawLine(4f, 4f, 4f + cm, 4f, borderPaint);
+        canvas.DrawLine(4f, 4f, 4f, 4f + cm, borderPaint);
+        canvas.DrawLine(w - 4f, 4f, w - 4f - cm, 4f, borderPaint);
+        canvas.DrawLine(w - 4f, 4f, w - 4f, 4f + cm, borderPaint);
+        canvas.DrawLine(4f, h - 4f, 4f + cm, h - 4f, borderPaint);
+        canvas.DrawLine(4f, h - 4f, 4f, h - 4f - cm, borderPaint);
+        canvas.DrawLine(w - 4f, h - 4f, w - 4f - cm, h - 4f, borderPaint);
+        canvas.DrawLine(w - 4f, h - 4f, w - 4f, h - 4f - cm, borderPaint);
+
+        // 2. Coaxial Sheathed Bezier Cables connecting chain[i].OutPin -> chain[i+1].InPin
+        using var wirePaint = new SKPaint { Style = SKPaintStyle.Stroke, IsAntialias = true, StrokeCap = SKStrokeCap.Butt };
         for (int i = 0; i < snap.ChainRects.Count - 1; i++)
         {
             var from = snap.ChainRects[i].Rect;
@@ -718,19 +742,20 @@ public sealed class RelayBlueprintChainControl : Control
 
             using var path = BuildBlueprintWirePath(start, end, from, to);
 
+            // Crisp dark outer coaxial sheath (zero blurry alpha glow)
             wirePaint.Shader = null;
             wirePaint.PathEffect = null;
-            wirePaint.Color = new SKColor(226, 109, 83, 46);
-            wirePaint.StrokeWidth = 6f;
+            wirePaint.Color = new SKColor(9, 11, 12);
+            wirePaint.StrokeWidth = 3.6f;
             canvas.DrawPath(path, wirePaint);
 
             using (var grad = SKShader.CreateLinearGradient(
                 start, end,
-                [new SKColor(217, 171, 115, 220), new SKColor(226, 109, 83, 235)],
+                [new SKColor(207, 160, 82, 225), new SKColor(229, 83, 46, 240)],
                 null, SKShaderTileMode.Clamp))
             {
                 wirePaint.Shader = grad;
-                wirePaint.StrokeWidth = 2f;
+                wirePaint.StrokeWidth = 1.7f;
                 canvas.DrawPath(path, wirePaint);
                 wirePaint.Shader = null;
             }
@@ -740,13 +765,13 @@ public sealed class RelayBlueprintChainControl : Control
             if (len > 10f)
             {
                 float t = (snap.Time * 0.52f + i * 0.27f) % 1f;
-                float segStart = MathF.Max(0f, (t - 0.16f) * len);
+                float segStart = MathF.Max(0f, (t - 0.14f) * len);
                 float segEnd = t * len;
                 using var pulsePath = new SKPath();
                 if (measure.GetSegment(segStart, segEnd, pulsePath, true))
                 {
-                    wirePaint.Color = new SKColor(238, 229, 218, 220);
-                    wirePaint.StrokeWidth = 2.8f;
+                    wirePaint.Color = new SKColor(241, 237, 226, 230);
+                    wirePaint.StrokeWidth = 2.2f;
                     canvas.DrawPath(pulsePath, wirePaint);
                 }
             }
@@ -760,14 +785,14 @@ public sealed class RelayBlueprintChainControl : Control
             var ePt = new SKPoint(snap.AddRect.Left, snap.AddRect.MidY);
             using var guide = BuildBlueprintWirePath(s, ePt, last, snap.AddRect);
             using var dash = SKPathEffect.CreateDash([4f, 4f], -snap.Time * 14f);
-            wirePaint.Color = new SKColor(216, 223, 233, snap.HoverAdd ? (byte)150 : (byte)54);
-            wirePaint.StrokeWidth = 1.2f;
+            wirePaint.Color = new SKColor(221, 217, 206, snap.HoverAdd ? (byte)165 : (byte)54);
+            wirePaint.StrokeWidth = 1.1f;
             wirePaint.PathEffect = dash;
             canvas.DrawPath(guide, wirePaint);
             wirePaint.PathEffect = null;
         }
 
-        // 3. External Insertion Slot Preview (marching sage-teal accept slot!)
+        // 3. External Insertion Slot Preview (marching phosphor-green accept slot!)
         if (snap.ExternalSlotRect.HasValue)
             DrawDashedSlot(canvas, snap.ExternalSlotRect.Value, $"插入第 {snap.ExternalInsertGap + 1:D2} 阶", snap.Time, isAccept: true);
 
@@ -783,14 +808,14 @@ public sealed class RelayBlueprintChainControl : Control
         // 5. Trailing [+ 加一阶] slot
         DrawAddSlot(canvas, snap.AddRect, snap.HoverAdd, snap.Time);
 
-        // 6. < 2 hops hint (reject message is shown once cleanly in the outer strategy group header + floating ghost)
+        // 6. < 2 hops hint
         if (snap.HopCount < 2)
         {
-            using var hintPaint = new SKPaint { Color = new SKColor(146, 157, 174), IsAntialias = true, Typeface = SkiaTextHelper.UiFont, TextSize = 11.5f, TextAlign = SKTextAlign.Left };
+            using var hintPaint = new SKPaint { Color = new SKColor(140, 147, 146), IsAntialias = true, Typeface = SkiaTextHelper.UiFont, TextSize = 11.5f, TextAlign = SKTextAlign.Left };
             SkiaTextHelper.DrawTextWithFallback(canvas, "链式代理至少需要 2 个节点：从左侧拖入节点，或点击「+ 加一阶」", PadX, h - 9f, hintPaint, SkiaTextHelper.UiFont);
         }
 
-        // 7. Floating lifted dragged hop module on top (with subtle tilt & shadow!)
+        // 7. Floating lifted dragged hop module on top (with subtle tilt & neutral shadow!)
         if (snap.FloatingHop is not null)
             DrawHopModule(canvas, snap.FloatingHop, elevated: true, snap.Time);
 
@@ -818,7 +843,7 @@ public sealed class RelayBlueprintChainControl : Control
         return path;
     }
 
-    private static SKPath BuildChamferPath(SKRect r, float cut = 9f)
+    private static SKPath BuildChamferPath(SKRect r, float cut = 7f)
     {
         var p = new SKPath();
         p.MoveTo(r.Left, r.Top);
@@ -836,58 +861,56 @@ public sealed class RelayBlueprintChainControl : Control
         var hop = item.Hop;
 
         canvas.Save();
-        float scale = elevated ? 1.05f : (item.IsHover ? item.PopScale * 1.015f : item.PopScale);
+        float scale = elevated ? 1.04f : (item.IsHover ? item.PopScale * 1.012f : item.PopScale);
         if (MathF.Abs(scale - 1f) > 0.001f || elevated)
         {
             canvas.Translate(rect.MidX, rect.MidY);
-            if (elevated) canvas.RotateDegrees(-1.5f);
+            if (elevated) canvas.RotateDegrees(-1.2f);
             canvas.Scale(scale, scale);
             canvas.Translate(-rect.MidX, -rect.MidY);
         }
 
-        using var shape = BuildChamferPath(rect, 9f);
+        using var shape = BuildChamferPath(rect, 7f);
 
         if (elevated)
         {
-            using var blur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 14f);
+            using var blur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 12f);
             using var shadowPaint = new SKPaint { Color = new SKColor(0, 0, 0, 200), MaskFilter = blur };
             canvas.DrawPath(shape, shadowPaint);
         }
 
         var fillCol = elevated
-            ? new SKColor(38, 46, 61)
-            : (item.IsHover ? new SKColor(32, 39, 52) : new SKColor(25, 31, 42));
+            ? new SKColor(36, 42, 44)
+            : (item.IsHover ? new SKColor(30, 35, 37) : new SKColor(23, 27, 28));
 
         using var fillPaint = new SKPaint { Color = fillCol, IsAntialias = true };
         canvas.DrawPath(shape, fillPaint);
 
         float pulseAlpha = 140f + 95f * (0.5f + 0.5f * MathF.Sin(time * 6.5f));
         var borderCol = elevated
-            ? new SKColor(226, 109, 83)
+            ? new SKColor(229, 83, 46)
             : hop.IsTesting
-                ? new SKColor(126, 181, 201, (byte)pulseAlpha)
-                : (item.IsHover ? new SKColor(216, 223, 233, 128) : new SKColor(216, 223, 233, 44));
+                ? new SKColor(122, 163, 173, (byte)pulseAlpha)
+                : (item.IsHover ? new SKColor(91, 99, 100) : new SKColor(42, 49, 52));
 
         using var strokePaint = new SKPaint
         {
             Style = SKPaintStyle.Stroke,
-            StrokeWidth = elevated ? 1.6f : (hop.IsTesting ? 1.45f : (item.IsHover ? 1.25f : 1f)),
+            StrokeWidth = elevated ? 1.5f : (hop.IsTesting ? 1.35f : 1f),
             Color = borderCol,
             IsAntialias = true
         };
         canvas.DrawPath(shape, strokePaint);
 
-        using var barPaint = new SKPaint { Color = new SKColor(226, 109, 83) };
-        canvas.DrawRect(rect.Left, rect.Top, 3f, rect.Height, barPaint);
-
-        var badgeRect = new SKRect(rect.Left + 10f, rect.Top + 8f, rect.Left + 30f, rect.Top + 22f);
-        using var badgeBg = new SKPaint { Color = new SKColor(226, 109, 83) };
+        // Top-left solid vermilion ordinal stencil stamp [01]
+        var badgeRect = new SKRect(rect.Left + 9f, rect.Top + 8f, rect.Left + 31f, rect.Top + 22f);
+        using var badgeBg = new SKPaint { Color = new SKColor(229, 83, 46) };
         canvas.DrawRect(badgeRect, badgeBg);
 
-        using var badgeTextPaint = new SKPaint { Color = new SKColor(15, 18, 24), IsAntialias = true, Typeface = SkiaTextHelper.MonoFont, TextSize = 9.5f, TextAlign = SKTextAlign.Center };
+        using var badgeTextPaint = new SKPaint { Color = new SKColor(13, 15, 16), IsAntialias = true, Typeface = SkiaTextHelper.MonoFont, TextSize = 9.5f, TextAlign = SKTextAlign.Center };
         SkiaTextHelper.DrawTextWithFallback(canvas, $"{item.Ordinal:D2}", badgeRect.MidX, badgeRect.MidY + 3.2f, badgeTextPaint, SkiaTextHelper.MonoFont);
 
-        using var protoPaint = new SKPaint { Color = new SKColor(217, 171, 115), IsAntialias = true, Typeface = SkiaTextHelper.MonoFont, TextSize = 9.5f, TextAlign = SKTextAlign.Left };
+        using var protoPaint = new SKPaint { Color = new SKColor(207, 160, 82), IsAntialias = true, Typeface = SkiaTextHelper.MonoFont, TextSize = 9.5f, TextAlign = SKTextAlign.Left };
         SkiaTextHelper.DrawTextWithFallback(canvas, hop.ProtocolBadge, badgeRect.Right + 6f, rect.Top + 18.5f, protoPaint, SkiaTextHelper.MonoFont);
 
         if (item.IsHover && !elevated)
@@ -904,7 +927,7 @@ public sealed class RelayBlueprintChainControl : Control
             var testingLabel = "测速中" + new string('.', dotCount);
             using var latPaint = new SKPaint
             {
-                Color = new SKColor(126, 181, 201, (byte)pulseAlpha),
+                Color = new SKColor(122, 163, 173, (byte)pulseAlpha),
                 IsAntialias = true,
                 Typeface = SkiaTextHelper.UiFont,
                 TextSize = 9.5f,
@@ -916,7 +939,7 @@ public sealed class RelayBlueprintChainControl : Control
         {
             using var latPaint = new SKPaint
             {
-                Color = new SKColor(217, 88, 82),
+                Color = new SKColor(210, 70, 66),
                 IsAntialias = true,
                 Typeface = SkiaTextHelper.UiFont,
                 TextSize = 9.5f,
@@ -926,19 +949,19 @@ public sealed class RelayBlueprintChainControl : Control
         }
         else if (!string.IsNullOrEmpty(hop.LatencyText))
         {
-            using var latPaint = new SKPaint { Color = new SKColor(146, 157, 174), IsAntialias = true, Typeface = SkiaTextHelper.MonoFont, TextSize = 9.5f, TextAlign = SKTextAlign.Right };
+            using var latPaint = new SKPaint { Color = new SKColor(140, 147, 146), IsAntialias = true, Typeface = SkiaTextHelper.MonoFont, TextSize = 9.5f, TextAlign = SKTextAlign.Right };
             SkiaTextHelper.DrawTextWithFallback(canvas, hop.LatencyText, rect.Right - 12f, rect.Top + 18.5f, latPaint, SkiaTextHelper.MonoFont);
         }
 
         canvas.Save();
-        canvas.ClipRect(new SKRect(rect.Left + 10f, rect.Top + 26f, rect.Right - 10f, rect.Bottom - 6f));
-        using var namePaint = new SKPaint { Color = new SKColor(216, 223, 233), IsAntialias = true, Typeface = SkiaTextHelper.UiFont, TextSize = 12.5f, TextAlign = SKTextAlign.Left };
-        SkiaTextHelper.DrawTextWithFallback(canvas, hop.Name, rect.Left + 10f, rect.Top + 45f, namePaint, SkiaTextHelper.UiFont);
+        canvas.ClipRect(new SKRect(rect.Left + 9f, rect.Top + 26f, rect.Right - 10f, rect.Bottom - 6f));
+        using var namePaint = new SKPaint { Color = new SKColor(221, 217, 206), IsAntialias = true, Typeface = SkiaTextHelper.UiFont, TextSize = 12.5f, TextAlign = SKTextAlign.Left };
+        SkiaTextHelper.DrawTextWithFallback(canvas, hop.Name, rect.Left + 9f, rect.Top + 45f, namePaint, SkiaTextHelper.UiFont);
         canvas.Restore();
 
-        float pinR = item.IsHover ? 5.2f : 4.4f;
-        DrawBlueprintPin(canvas, new SKPoint(rect.Left, rect.MidY), item.InConnected, new SKColor(217, 171, 115), pinR);
-        DrawBlueprintPin(canvas, new SKPoint(rect.Right, rect.MidY), item.OutConnected, new SKColor(226, 109, 83), pinR);
+        float pinR = item.IsHover ? 4.8f : 4.0f;
+        DrawBlueprintPin(canvas, new SKPoint(rect.Left, rect.MidY), item.InConnected, new SKColor(207, 160, 82), pinR);
+        DrawBlueprintPin(canvas, new SKPoint(rect.Right, rect.MidY), item.OutConnected, new SKColor(229, 83, 46), pinR);
 
         canvas.Restore();
     }
@@ -947,17 +970,17 @@ public sealed class RelayBlueprintChainControl : Control
     {
         if (hot)
         {
-            using var bg = new SKPaint { Color = danger ? new SKColor(226, 109, 83, 56) : new SKColor(216, 223, 233, 32) };
+            using var bg = new SKPaint { Color = danger ? new SKColor(229, 83, 46, 56) : new SKColor(221, 217, 206, 28) };
             canvas.DrawRect(r, bg);
         }
 
         using var stroke = new SKPaint
         {
-            Color = hot ? (danger ? new SKColor(226, 109, 83) : new SKColor(216, 223, 233)) : new SKColor(146, 157, 174),
+            Color = hot ? (danger ? new SKColor(229, 83, 46) : new SKColor(241, 237, 226)) : new SKColor(140, 147, 146),
             Style = SKPaintStyle.Stroke,
             StrokeWidth = 1.35f,
-            StrokeCap = SKStrokeCap.Round,
-            StrokeJoin = SKStrokeJoin.Round,
+            StrokeCap = SKStrokeCap.Square,
+            StrokeJoin = SKStrokeJoin.Miter,
             IsAntialias = true
         };
 
@@ -999,15 +1022,15 @@ public sealed class RelayBlueprintChainControl : Control
 
     private static void DrawBlueprintPin(SKCanvas canvas, SKPoint center, bool lit, SKColor color, float r)
     {
-        using var fill = new SKPaint { Color = lit ? color : new SKColor(18, 22, 30), IsAntialias = true };
-        using var stroke = new SKPaint { Style = SKPaintStyle.Stroke, StrokeWidth = 1.6f, Color = color, IsAntialias = true };
+        using var fill = new SKPaint { Color = lit ? color : new SKColor(16, 19, 20), IsAntialias = true };
+        using var stroke = new SKPaint { Style = SKPaintStyle.Stroke, StrokeWidth = 1.5f, Color = color, IsAntialias = true };
         canvas.DrawCircle(center, r, fill);
         canvas.DrawCircle(center, r, stroke);
     }
 
     private static void DrawDashedSlot(SKCanvas canvas, SKRect r, string label, float time, bool isAccept)
     {
-        var accent = isAccept ? new SKColor(110, 181, 150) : new SKColor(226, 109, 83);
+        var accent = isAccept ? new SKColor(103, 168, 133) : new SKColor(229, 83, 46);
         using var fill = new SKPaint { Color = accent.WithAlpha(24) };
         canvas.DrawRect(r, fill);
 
@@ -1016,7 +1039,7 @@ public sealed class RelayBlueprintChainControl : Control
         {
             Style = SKPaintStyle.Stroke,
             StrokeWidth = 1.5f,
-            Color = accent.WithAlpha(215),
+            Color = accent.WithAlpha(220),
             PathEffect = dash
         };
         canvas.DrawRect(r, stroke);
@@ -1027,22 +1050,22 @@ public sealed class RelayBlueprintChainControl : Control
 
     private static void DrawAddSlot(SKCanvas canvas, SKRect r, bool hover, float time)
     {
-        using var shape = BuildChamferPath(r, 8f);
-        using var fill = new SKPaint { Color = hover ? new SKColor(226, 109, 83, 36) : new SKColor(23, 28, 38, 220), IsAntialias = true };
+        using var shape = BuildChamferPath(r, 7f);
+        using var fill = new SKPaint { Color = hover ? new SKColor(229, 83, 46, 36) : new SKColor(20, 24, 25, 230), IsAntialias = true };
         canvas.DrawPath(shape, fill);
 
         using var dash = hover ? null : SKPathEffect.CreateDash([4f, 4f], -time * 10f);
         using var stroke = new SKPaint
         {
             Style = SKPaintStyle.Stroke,
-            StrokeWidth = hover ? 1.4f : 1.15f,
-            Color = hover ? new SKColor(226, 109, 83) : new SKColor(216, 223, 233, 56),
+            StrokeWidth = hover ? 1.4f : 1.1f,
+            Color = hover ? new SKColor(229, 83, 46) : new SKColor(56, 65, 68),
             PathEffect = dash,
             IsAntialias = true
         };
         canvas.DrawPath(shape, stroke);
 
-        using var tp = new SKPaint { Color = hover ? new SKColor(216, 223, 233) : new SKColor(146, 157, 174), IsAntialias = true, Typeface = SkiaTextHelper.UiFont, TextSize = 12f, TextAlign = SKTextAlign.Center };
+        using var tp = new SKPaint { Color = hover ? new SKColor(241, 237, 226) : new SKColor(140, 147, 146), IsAntialias = true, Typeface = SkiaTextHelper.UiFont, TextSize = 12f, TextAlign = SKTextAlign.Center };
         SkiaTextHelper.DrawTextWithFallback(canvas, "+ 加一阶", r.MidX, r.MidY + 4.2f, tp, SkiaTextHelper.UiFont);
     }
 }

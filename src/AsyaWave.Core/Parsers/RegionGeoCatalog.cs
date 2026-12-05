@@ -69,11 +69,11 @@ public static class RegionGeoCatalog
         int h = local.Hour;
         var (phase, hex) = h switch
         {
-            >= 5 and < 8 => ("破晓微光", "#E8B598"),
-            >= 8 and < 16 => ("冷昼清风", "#8EC5D6"),
-            >= 16 and < 19 => ("黄昏暮色", "#FF5E3A"),
-            >= 19 and < 23 => ("万家灯火", "#F3B87E"),
-            _ => ("深夜塔灯", "#FF5E3A")
+            >= 5 and < 8 => ("破晓微光", "#D4A582"),
+            >= 8 and < 16 => ("冷昼清风", "#7AA3AD"),
+            >= 16 and < 19 => ("黄昏暮色", "#E5532E"),
+            >= 19 and < 23 => ("万家灯火", "#CFA052"),
+            _ => ("深夜塔灯", "#E5532E")
         };
 
         string latDir = node.Latitude >= 0 ? "N" : "S";

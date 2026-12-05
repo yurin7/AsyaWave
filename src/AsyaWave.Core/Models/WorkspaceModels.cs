@@ -137,7 +137,7 @@ public sealed class ProxyGroup
     public string Id { get; set; } = "g-" + Guid.NewGuid().ToString("N")[..10];
     public string Name { get; set; } = "新建策略组";
     public ProxyGroupType Type { get; set; } = ProxyGroupType.Select;
-    public string AccentHex { get; set; } = "#F3B87E";
+    public string AccentHex { get; set; } = "#CFA052";
 
     /// <summary>
     /// Ordered member IDs:

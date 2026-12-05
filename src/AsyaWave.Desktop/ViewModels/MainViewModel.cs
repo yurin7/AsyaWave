@@ -81,7 +81,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _activeTabIndex; // 0=信号, 1=代理, 2=规则, 3=连接, 4=系统
     [ObservableProperty] private string _toastMessage = string.Empty;
     [ObservableProperty] private bool _isToastVisible;
-    [ObservableProperty] private string _toastAccentHex = "#E26D53";
+    [ObservableProperty] private string _toastAccentHex = "#E5532E";
     [ObservableProperty] private bool _toastPulse;
 
     // ──────────────────────────────────────────────────────────────────
@@ -121,11 +121,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _hasHomeChainBadge;
     [ObservableProperty] private string _homeLatencyBig = "—";
     [ObservableProperty] private string _homeLatencyUnit = "MS";
-    [ObservableProperty] private string _homeLatencyColorHex = "#D6DDE8";
+    [ObservableProperty] private string _homeLatencyColorHex = "#DDD9CE";
     [ObservableProperty] private bool _isHomeLatencyTesting;
     [ObservableProperty] private string _homeSummaryLine = "3 策略组 · 8 规则 · 5 节点";
     [ObservableProperty] private string _upRateText = "↑ 0.0 KB/s";
     [ObservableProperty] private string _downRateText = "↓ 0.0 KB/s";
+    [ObservableProperty] private double _signalActivity;
     [ObservableProperty] private string _txButtonText = "启动代理";
     [ObservableProperty] private string _globalExitLabel = "跟随默认 (DIRECT)";
     [ObservableProperty] private bool _isGlobalMode;
@@ -773,10 +774,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         var accent = kind switch
         {
-            "ok" => "#6EB596",
-            "warn" => "#D9AB73",
-            "error" => "#D95852",
-            _ => "#E26D53"
+            "ok" => "#67A885",
+            "warn" => "#CFA052",
+            "error" => "#D24642",
+            _ => "#E5532E"
         };
 
         PostUi(() =>
@@ -1979,7 +1980,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         if (string.IsNullOrEmpty(EditingGroupId))
         {
-            var accents = new[] { "#FF5E3A", "#F3B87E", "#8EC5D6", "#86C2A8" };
+            var accents = new[] { "#E5532E", "#CFA052", "#7AA3AD", "#67A885" };
             var members = new List<string>();
             if (GroupFormType != ProxyGroupType.Relay)
             {
@@ -1990,7 +1991,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 Name = name,
                 Type = GroupFormType,
-                AccentHex = GroupFormType == ProxyGroupType.Relay ? "#FF5E3A" : accents[_ws.Groups.Count % accents.Length],
+                AccentHex = GroupFormType == ProxyGroupType.Relay ? "#E5532E" : accents[_ws.Groups.Count % accents.Length],
                 MemberIds = members,
                 SelectedMemberId = members.FirstOrDefault(),
                 AutoIncludeNewNodes = GroupFormType == ProxyGroupType.Relay ? false : GroupFormAutoIncludeNewNodes,
@@ -2017,7 +2018,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     var nodeIds = new HashSet<string>(_ws.Nodes.Select(n => n.Id), StringComparer.OrdinalIgnoreCase);
                     grp.MemberIds = grp.MemberIds.Where(m => nodeIds.Contains(m)).ToList();
                     grp.SelectedMemberId = null;
-                    grp.AccentHex = "#FF5E3A";
+                    grp.AccentHex = "#E5532E";
                 }
                 else if (grp.Type == ProxyGroupType.Select && string.IsNullOrWhiteSpace(grp.SelectedMemberId))
                 {
@@ -3856,6 +3857,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             UpRateText = $"↑ {FormatRate(sample.UpBytesPerSec)}";
             DownRateText = $"↓ {FormatRate(sample.DownBytesPerSec)}";
+            double totalBps = sample.UpBytesPerSec + sample.DownBytesPerSec;
+            SignalActivity = totalBps <= 0
+                ? 0.0
+                : Math.Clamp(Math.Log10(1.0 + totalBps / 1024.0) / 4.2, 0.08, 1.0);
         });
     }
 
@@ -3933,6 +3938,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 TunRuntimeWarning = string.Empty;
                 UpRateText = "↑ 0.0 KB/s";
                 DownRateText = "↓ 0.0 KB/s";
+                SignalActivity = 0.0;
                 ArchiveAllActiveConnectionsOnStop();
 
                 if (!intentionalStop && !_isTestMode)
@@ -4606,28 +4612,28 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             HomeLatencyBig = "测速中";
             HomeLatencyUnit = "";
-            HomeLatencyColorHex = "#7EB5C9";
+            HomeLatencyColorHex = "#7AA3AD";
             IsHomeLatencyTesting = true;
         }
         else if (primaryNode is { LatencyMs: < 0 })
         {
             HomeLatencyBig = "超时";
             HomeLatencyUnit = "";
-            HomeLatencyColorHex = "#D95852";
+            HomeLatencyColorHex = "#D24642";
             IsHomeLatencyTesting = false;
         }
         else if (primaryNode is { LatencyMs: > 0 })
         {
             HomeLatencyBig = primaryNode.LatencyIsApprox ? $"≈{primaryNode.LatencyMs}" : primaryNode.LatencyMs.Value.ToString();
             HomeLatencyUnit = "MS";
-            HomeLatencyColorHex = "#EAEFF7";
+            HomeLatencyColorHex = "#F1EDE2";
             IsHomeLatencyTesting = false;
         }
         else
         {
             HomeLatencyBig = "—";
             HomeLatencyUnit = "";
-            HomeLatencyColorHex = "#6F7B8F";
+            HomeLatencyColorHex = "#5B6364";
             IsHomeLatencyTesting = false;
         }
 
@@ -4751,7 +4757,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                             Label = mid,
                             Badge = mid == "DIRECT" ? "↗" : "⊘",
                             LatencyText = "",
-                            AccentHex = mid == "DIRECT" ? "#86C2A8" : "#FF5E3A",
+                            AccentHex = mid == "DIRECT" ? "#67A885" : "#D24642",
                             IsBuiltin = true,
                             IsSelected = selected,
                             IsAutoSelected = autoSelected
@@ -4766,12 +4772,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         // System Policy Cards at bottom (DIRECT & REJECT — identical to ClashAndroid!)
         SystemPolicyCards.Clear();
-        var directCard = new SystemPolicyCardViewModel(this, "DIRECT", "直连：不经过代理，直接访问目标", "#86C2A8", _groupRulesExpandedMap.GetValueOrDefault("DIRECT", false));
-        PopulateGroupRules(directCard.Rules, "DIRECT", "#86C2A8");
+        var directCard = new SystemPolicyCardViewModel(this, "DIRECT", "直连：不经过代理，直接访问目标", "#67A885", _groupRulesExpandedMap.GetValueOrDefault("DIRECT", false));
+        PopulateGroupRules(directCard.Rules, "DIRECT", "#67A885");
         SystemPolicyCards.Add(directCard);
 
-        var rejectCard = new SystemPolicyCardViewModel(this, "REJECT", "拒绝：命中即断开，不发出请求", "#FF5E3A", _groupRulesExpandedMap.GetValueOrDefault("REJECT", false));
-        PopulateGroupRules(rejectCard.Rules, "REJECT", "#FF5E3A");
+        var rejectCard = new SystemPolicyCardViewModel(this, "REJECT", "拒绝：命中即断开，不发出请求", "#D24642", _groupRulesExpandedMap.GetValueOrDefault("REJECT", false));
+        PopulateGroupRules(rejectCard.Rules, "REJECT", "#D24642");
         SystemPolicyCards.Add(rejectCard);
     }
 
@@ -4782,10 +4788,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             var zoneHex = r.Zone switch
             {
-                RuleZone.Local => "#8EC5D6",
-                RuleZone.Online => "#F3B87E",
-                RuleZone.Geo => "#86C2A8",
-                _ => "#A8B1C0"
+                RuleZone.Local => "#7AA3AD",
+                RuleZone.Online => "#CFA052",
+                RuleZone.Geo => "#67A885",
+                _ => "#8C9392"
             };
             dest.Add(new GroupRuleMiniViewModel
             {
@@ -4991,9 +4997,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private string ResolveTargetAccent(string targetId)
     {
-        if (targetId == "DIRECT") return "#86C2A8";
-        if (targetId == "REJECT") return "#FF5E3A";
-        return _ws.Groups.FirstOrDefault(g => string.Equals(g.Id, targetId, StringComparison.OrdinalIgnoreCase))?.AccentHex ?? "#F3B87E";
+        if (targetId == "DIRECT") return "#67A885";
+        if (targetId == "REJECT") return "#D24642";
+        return _ws.Groups.FirstOrDefault(g => string.Equals(g.Id, targetId, StringComparison.OrdinalIgnoreCase))?.AccentHex ?? "#CFA052";
     }
 
     public void Dispose()

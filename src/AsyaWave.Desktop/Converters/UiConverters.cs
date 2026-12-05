@@ -9,7 +9,7 @@ namespace AsyaWave.Desktop.Converters;
 public sealed class HexToBrushConverter : IValueConverter
 {
     private static readonly ConcurrentDictionary<string, IBrush> Cache = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly IBrush Fallback = new ImmutableSolidColorBrush(Color.Parse("#F3B87E"));
+    private static readonly IBrush Fallback = new ImmutableSolidColorBrush(Color.Parse("#CFA052"));
 
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {

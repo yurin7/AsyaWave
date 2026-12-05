@@ -43,14 +43,14 @@ public sealed partial class NodeItemViewModel : ObservableObject
 
     public string LatencyUnit => !IsTesting && LatencyMs is > 0 ? "MS" : "";
     public string LatencyColorHex => IsTesting
-        ? "#7EB5C9"
+        ? "#7AA3AD"
         : LatencyMs switch
         {
-            null => "#6F7B8F",
-            < 0 => "#D95852",
-            < 85 => "#F2EDE4",
-            < 180 => "#D9AB73",
-            _ => "#E26D53"
+            null => "#5B6364",
+            < 0 => "#D24642",
+            < 85 => "#F1EDE2",
+            < 180 => "#CFA052",
+            _ => "#E5532E"
         };
 
     public NodeItemViewModel(ProxyNode model, bool isTesting = false)
@@ -407,14 +407,14 @@ public sealed class ConnectionItemViewModel
                 : $"{Math.Max(0, (int)span.TotalSeconds)}s";
 
         if (model.IsClosed)
-            AccentHex = "#6F7B8F";
+            AccentHex = "#5B6364";
         else if (model.Chains.Any(c => string.Equals(c, "REJECT", StringComparison.OrdinalIgnoreCase) ||
                                        string.Equals(c, "REJECT-DROP", StringComparison.OrdinalIgnoreCase)))
-            AccentHex = "#D95852";
+            AccentHex = "#D24642";
         else if (model.Chains.Any(c => string.Equals(c, "DIRECT", StringComparison.OrdinalIgnoreCase)))
-            AccentHex = "#6EB596";
+            AccentHex = "#67A885";
         else
-            AccentHex = "#E26D53";
+            AccentHex = "#E5532E";
     }
 }
 

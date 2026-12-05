@@ -70,9 +70,9 @@ public partial class MainWindow : Window
     private int _lastAnimatedTab = -1;
     private bool _allowRealClose;
 
-    private static readonly IBrush TealBrush = new SolidColorBrush(Color.Parse("#6EB596"));
-    private static readonly IBrush RejectBrush = new SolidColorBrush(Color.Parse("#D95852"));
-    private static readonly IBrush AshBrush = new SolidColorBrush(Color.Parse("#929DAE"));
+    private static readonly IBrush TealBrush = new SolidColorBrush(Color.Parse("#67A885"));
+    private static readonly IBrush RejectBrush = new SolidColorBrush(Color.Parse("#D24642"));
+    private static readonly IBrush AshBrush = new SolidColorBrush(Color.Parse("#8C9392"));
 
     public MainWindow()
     {
@@ -338,6 +338,7 @@ public partial class MainWindow : Window
     // ──────────────────────────────────────────────────────────────────
     private void OnTitleBarPointerPressed(object? sender, PointerPressedEventArgs e)
     {
+        if (IsFromInnerButton(e.Source)) return;
         if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
             if (e.ClickCount == 2)
@@ -679,7 +680,7 @@ public partial class MainWindow : Window
         DragGhostTitle.Text = _pendingSession.Title;
         DragGhostAccentBar.Background = Color.TryParse(_pendingSession.AccentHex, out var col)
             ? new SolidColorBrush(col)
-            : new SolidColorBrush(Color.Parse("#FF5E3A"));
+            : new SolidColorBrush(Color.Parse("#E5532E"));
         DragGhostStatus.Text = string.Empty;
         DragGhostStatus.IsVisible = false;
         DragGhostCard.Classes.Set("verdict-accept", false);

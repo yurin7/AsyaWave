@@ -16,6 +16,10 @@ public static class SkiaTextHelper
         SKTypeface.FromFamilyName("Segoe UI") ??
         SKTypeface.Default;
 
+    public static readonly SKTypeface DisplayFont =
+        SKTypeface.FromFamilyName("Bahnschrift") ??
+        UiFont;
+
     public static readonly SKTypeface MonoFont =
         SKTypeface.FromFamilyName("Cascadia Mono") ??
         SKTypeface.FromFamilyName("Consolas") ??

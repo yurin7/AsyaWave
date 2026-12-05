@@ -232,7 +232,7 @@ public sealed class WorkspaceRepository
             Id = "g-relay",
             Name = "链式代理",
             Type = ProxyGroupType.Relay,
-            AccentHex = "#FF5E3A",
+            AccentHex = "#E5532E",
             // Ordered hops rendered as UE Blueprint connected nodes: ① 香港 → ② 东京 → ③ 旧金山
             MemberIds = [nHk.Id, nJp.Id, nUs.Id]
         };
@@ -242,7 +242,7 @@ public sealed class WorkspaceRepository
             Id = "g-auto",
             Name = "自动选择",
             Type = ProxyGroupType.UrlTest,
-            AccentHex = "#F3B87E",
+            AccentHex = "#CFA052",
             AutoIncludeNewNodes = true,
             MemberIds = [nHk.Id, nSg.Id, nJp.Id]
         };
@@ -252,7 +252,7 @@ public sealed class WorkspaceRepository
             Id = "g-default",
             Name = "DEFAULT",
             Type = ProxyGroupType.Select,
-            AccentHex = "#F2EDE4",
+            AccentHex = "#DDD9CE",
             MemberIds = [nJp.Id, nHk.Id, nIs.Id, gRelay.Id, gAuto.Id, "DIRECT"],
             SelectedMemberId = gRelay.Id
         };

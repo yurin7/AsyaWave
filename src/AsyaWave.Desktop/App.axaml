@@ -6,54 +6,54 @@
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Dark">
-          <!-- Override FluentTheme Dark defaults so ComboBox popups & disabled buttons match our Nordic Slate aesthetic -->
+          <!-- Override FluentTheme Dark defaults for 1986 Mineral Graphite & 4625 kHz Instrument Palette -->
           <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
-          <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#505B6E" />
-          <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#222A38" />
+          <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#4D5455" />
+          <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#202527" />
 
-          <SolidColorBrush x:Key="ComboBoxBackground" Color="#141922" />
-          <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#1C222F" />
-          <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#222938" />
-          <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#3B465B" />
-          <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#54637D" />
-          <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#E26D53" />
-          <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#171C26" />
-          <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#404D64" />
-          <SolidColorBrush x:Key="ComboBoxDropDownGlyphForeground" Color="#929DAE" />
-          <SolidColorBrush x:Key="ComboBoxDropDownGlyphForegroundFocused" Color="#EAEFF7" />
+          <SolidColorBrush x:Key="ComboBoxBackground" Color="#101314" />
+          <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#171B1C" />
+          <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#1E2325" />
+          <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#384144" />
+          <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#566266" />
+          <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#E5532E" />
+          <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#141819" />
+          <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#384144" />
+          <SolidColorBrush x:Key="ComboBoxDropDownGlyphForeground" Color="#8C9392" />
+          <SolidColorBrush x:Key="ComboBoxDropDownGlyphForegroundFocused" Color="#F1EDE2" />
 
           <SolidColorBrush x:Key="ComboBoxItemBackground" Color="Transparent" />
-          <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver" Color="#232B3A" />
-          <SolidColorBrush x:Key="ComboBoxItemBackgroundPressed" Color="#2A3446" />
-          <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected" Color="#2B2226" />
-          <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPointerOver" Color="#34282D" />
-          <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPressed" Color="#3C2E34" />
-          <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedUnfocused" Color="#2B2226" />
-          <SolidColorBrush x:Key="ComboBoxItemForeground" Color="#D6DDE8" />
-          <SolidColorBrush x:Key="ComboBoxItemForegroundPointerOver" Color="#EAEFF7" />
-          <SolidColorBrush x:Key="ComboBoxItemForegroundSelected" Color="#F09A84" />
-          <SolidColorBrush x:Key="ComboBoxItemForegroundSelectedPointerOver" Color="#F5B2A0" />
+          <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver" Color="#1E2325" />
+          <SolidColorBrush x:Key="ComboBoxItemBackgroundPressed" Color="#242A2C" />
+          <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected" Color="#241816" />
+          <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPointerOver" Color="#2E1E1B" />
+          <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPressed" Color="#36231F" />
+          <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedUnfocused" Color="#241816" />
+          <SolidColorBrush x:Key="ComboBoxItemForeground" Color="#DDD9CE" />
+          <SolidColorBrush x:Key="ComboBoxItemForegroundPointerOver" Color="#F1EDE2" />
+          <SolidColorBrush x:Key="ComboBoxItemForegroundSelected" Color="#F29B82" />
+          <SolidColorBrush x:Key="ComboBoxItemForegroundSelectedPointerOver" Color="#F6B4A1" />
 
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#E26D53" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#EC8068" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#E26D53" />
-          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#11151C" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="#465268" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUncheckedPointerOver" Color="#74839D" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#E5532E" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#ED6947" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#E5532E" />
+          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#0D0F10" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="#485356" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUncheckedPointerOver" Color="#778487" />
 
-          <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#171C26" />
-          <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#404D64" />
+          <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#141819" />
+          <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#384144" />
           <SolidColorBrush x:Key="MenuFlyoutItemBackground" Color="Transparent" />
-          <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#232B3A" />
-          <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#2A3446" />
-          <SolidColorBrush x:Key="MenuFlyoutItemForeground" Color="#D6DDE8" />
-          <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#EAEFF7" />
-          <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="#EAEFF7" />
-          <SolidColorBrush x:Key="MenuFlyoutItemForegroundDisabled" Color="#5D687B" />
-          <SolidColorBrush x:Key="MenuFlyoutSubItemChevron" Color="#929DAE" />
-          <SolidColorBrush x:Key="MenuFlyoutSubItemChevronPointerOver" Color="#EAEFF7" />
-          <SolidColorBrush x:Key="MenuFlyoutSubItemChevronDisabled" Color="#505B6E" />
-          <SolidColorBrush x:Key="MenuFlyoutSeparatorBackground" Color="#2C3545" />
+          <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#1E2325" />
+          <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#242A2C" />
+          <SolidColorBrush x:Key="MenuFlyoutItemForeground" Color="#DDD9CE" />
+          <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#F1EDE2" />
+          <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="#F1EDE2" />
+          <SolidColorBrush x:Key="MenuFlyoutItemForegroundDisabled" Color="#5B6364" />
+          <SolidColorBrush x:Key="MenuFlyoutSubItemChevron" Color="#8C9392" />
+          <SolidColorBrush x:Key="MenuFlyoutSubItemChevronPointerOver" Color="#F1EDE2" />
+          <SolidColorBrush x:Key="MenuFlyoutSubItemChevronDisabled" Color="#4D5455" />
+          <SolidColorBrush x:Key="MenuFlyoutSeparatorBackground" Color="#242A2C" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
     </ResourceDictionary>
