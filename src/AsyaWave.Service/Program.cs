@@ -85,7 +85,7 @@ internal static class Program
             await CopyWithRetryAsync(Path.GetFullPath(corePathArg), Path.Combine(InstallDir, "mihomo.exe"));
 
             var installedExe = Path.Combine(InstallDir, "AsyaWave.Service.exe");
-            var binPathQuoted = $"\"{installedExe}\"";
+            var binPathQuoted = $"\"\\\"{installedExe}\\\"\"";
 
             // Check if service already exists
             var (queryExit, _) = await RunScAsync($"query \"{CoreServiceProtocol.ServiceName}\"");

@@ -1119,7 +1119,7 @@
             </Border>
 
             <TextBlock Text="{Binding UpdateStatusText}"
-                       IsVisible="{Binding UpdateStatusText, Converter={StaticResource StrNotEmpty}}"
+                       IsVisible="{Binding HasUpdateStatus}"
                        FontSize="11.5" Classes="mono" Foreground="{StaticResource AshBrush}" />
 
             <Border IsVisible="{Binding HasAvailableUpdate}"

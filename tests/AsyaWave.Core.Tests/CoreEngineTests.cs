@@ -1675,6 +1675,40 @@ public class CoreEngineTests
         Assert.True(longRate.Length <= 127);
     }
 
+    [Fact]
+    public void DesktopXaml_AllStaticResourceKeys_AreDefined()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "AsyaWave.sln")))
+            dir = dir.Parent;
+
+        Assert.NotNull(dir);
+        string[] xamlFiles =
+        [
+            Path.Combine(dir!.FullName, "src", "AsyaWave.Desktop", "Views", "MainWindow.axaml"),
+            Path.Combine(dir.FullName, "src", "AsyaWave.Desktop", "App.axaml"),
+            Path.Combine(dir.FullName, "src", "AsyaWave.Desktop", "Theme", "AsyaTheme.axaml")
+        ];
+
+        var defined = new HashSet<string>(StringComparer.Ordinal);
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        var keyRegex = new System.Text.RegularExpressions.Regex("x:Key=\"([^\"]+)\"");
+        var useRegex = new System.Text.RegularExpressions.Regex(@"\{StaticResource\s+([A-Za-z0-9_\.]+)\}");
+
+        foreach (var path in xamlFiles)
+        {
+            Assert.True(File.Exists(path), $"Missing XAML file: {path}");
+            var text = File.ReadAllText(path);
+            foreach (System.Text.RegularExpressions.Match m in keyRegex.Matches(text))
+                defined.Add(m.Groups[1].Value);
+            foreach (System.Text.RegularExpressions.Match m in useRegex.Matches(text))
+                used.Add(m.Groups[1].Value);
+        }
+
+        var missing = used.Where(k => !defined.Contains(k)).OrderBy(k => k).ToList();
+        Assert.True(missing.Count == 0, $"Undefined StaticResource key(s): {string.Join(", ", missing)}");
+    }
+
     private sealed class BlockingSingleThreadSyncContext : SynchronizationContext, IDisposable
     {
         private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback Callback, object? State)> _queue = new();

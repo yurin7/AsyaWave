@@ -295,6 +295,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ? "检查中..."
         : (HasAvailableUpdate ? $"更新 {AvailableUpdateVersion}" : "检查更新");
     public string UpdateInstallButtonText => IsDownloadingUpdate ? "正在下载..." : $"下载并安装 v{AvailableUpdateVersion}";
+    public bool HasUpdateStatus => !string.IsNullOrWhiteSpace(UpdateStatusText);
     public string PowerShellProxyCommand => WindowsSystemProxy.BuildPowerShellProxyCommand(MixedPort);
     public bool CanUseTunWithoutPrompt => IsServiceInstalled || IsAdminElevated;
     public bool NeedsTunAuthorization => !CanUseTunWithoutPrompt;
@@ -357,6 +358,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(UpdateInstallButtonText));
     }
     partial void OnIsDownloadingUpdateChanged(bool value) => OnPropertyChanged(nameof(UpdateInstallButtonText));
+    partial void OnUpdateStatusTextChanged(string value) => OnPropertyChanged(nameof(HasUpdateStatus));
 
     partial void OnMixedPortChanged(int value) => OnPropertyChanged(nameof(PowerShellProxyCommand));
 

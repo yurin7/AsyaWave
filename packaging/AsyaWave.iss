@@ -84,6 +84,7 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   AppExe: String;
+  ProxyServer: String;
   ResultCode: Integer;
   I: Integer;
 begin
@@ -102,6 +103,11 @@ begin
     begin
       Exec('taskkill.exe', '/F /IM {#MyAppExeName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
       Exec('taskkill.exe', '/F /IM mihomo.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+      if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Internet Settings', 'ProxyServer', ProxyServer) then
+      begin
+        if Pos('127.0.0.1:', ProxyServer) > 0 then
+          RegWriteDWordValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Internet Settings', 'ProxyEnable', 0);
+      end;
       Sleep(300);
     end;
   end;
