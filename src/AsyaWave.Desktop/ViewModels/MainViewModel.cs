@@ -440,12 +440,34 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _ruleFormLabel = string.Empty;
     [ObservableProperty] private string _ruleFormTargetId = "DIRECT";
     [ObservableProperty] private bool _ruleFormNoResolve;
+    [ObservableProperty] private string? _selectedRuleRunningProcess;
     public ObservableCollection<RuleTargetRailItem> RuleFormTargets { get; } = [];
+    public ObservableCollection<string> RuleFormRunningProcesses { get; } = [];
     public bool IsEditingExistingRule => !string.IsNullOrEmpty(EditingRuleId);
     public bool CanEditRuleMatcher => !IsEditingExistingRule || (RuleFormKind != RuleKind.Match && RuleFormKind != RuleKind.RuleSet);
+    public bool IsRuleFormProcessName => CanEditRuleMatcher && RuleFormKind == RuleKind.ProcessName;
+    public string RuleFormValueWatermark => RuleFormKind == RuleKind.ProcessName
+        ? "例如：cs2.exe、Antigravity.exe（可直接填写或从下方选择）"
+        : "例如：claude.ai 或 192.168.0.0/16";
     public string ReadOnlyRuleSummary => RuleFormKind == RuleKind.Match
         ? "MATCH · 兜底规则（始终位于最底部，仅调整目标出口）"
         : $"RULE-SET · {RuleFormLabel}（在线规则集，可在下方修改目标策略）";
+
+    partial void OnRuleFormKindChanged(RuleKind value)
+    {
+        OnPropertyChanged(nameof(CanEditRuleMatcher));
+        OnPropertyChanged(nameof(IsRuleFormProcessName));
+        OnPropertyChanged(nameof(RuleFormValueWatermark));
+        OnPropertyChanged(nameof(ReadOnlyRuleSummary));
+        if (value == RuleKind.ProcessName)
+            RefreshRuleFormRunningProcesses();
+    }
+
+    partial void OnSelectedRuleRunningProcessChanged(string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+            RuleFormValue = value;
+    }
 
     // 6. Online RuleSet Preset Importer Modal (MetaCubeX .mrs / Loyalsoldier / ACL4SSR + Custom URL)
     [ObservableProperty] private bool _isOnlinePresetModalOpen;
@@ -2304,12 +2326,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RuleFormKind = RuleKind.DomainSuffix;
         RuleFormValue = string.Empty;
         RuleFormLabel = string.Empty;
+        SelectedRuleRunningProcess = null;
         RuleFormTargetId = string.IsNullOrWhiteSpace(presetTargetId)
             ? (SelectedRuleTargetFilter != "ALL" ? SelectedRuleTargetFilter : _ws.Settings.DefaultGroupId)
             : presetTargetId;
         RuleFormNoResolve = false;
         OnPropertyChanged(nameof(IsEditingExistingRule));
         OnPropertyChanged(nameof(CanEditRuleMatcher));
+        OnPropertyChanged(nameof(IsRuleFormProcessName));
+        OnPropertyChanged(nameof(RuleFormValueWatermark));
         OnPropertyChanged(nameof(ReadOnlyRuleSummary));
         IsRuleModalOpen = true;
     }
@@ -2323,14 +2348,28 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         EditingRuleId = rule.Id;
         RuleModalTitle = rule.Kind == RuleKind.Match ? "修改兜底目标 (MATCH)" : $"编辑规则 // {rule.KindBadge}";
         RuleFormKind = rule.Kind;
+        SelectedRuleRunningProcess = null;
         RuleFormValue = rule.Value;
         RuleFormLabel = rule.DisplayName;
         RuleFormTargetId = rule.TargetId;
         RuleFormNoResolve = rule.NoResolve;
         OnPropertyChanged(nameof(IsEditingExistingRule));
         OnPropertyChanged(nameof(CanEditRuleMatcher));
+        OnPropertyChanged(nameof(IsRuleFormProcessName));
+        OnPropertyChanged(nameof(RuleFormValueWatermark));
         OnPropertyChanged(nameof(ReadOnlyRuleSummary));
+        if (RuleFormKind == RuleKind.ProcessName)
+            RefreshRuleFormRunningProcesses();
         IsRuleModalOpen = true;
+    }
+
+    [RelayCommand]
+    public void RefreshRuleFormRunningProcesses()
+    {
+        SelectedRuleRunningProcess = null;
+        RuleFormRunningProcesses.Clear();
+        foreach (var name in EnumerateRunningExeProcessNames())
+            RuleFormRunningProcesses.Add(name);
     }
 
     [RelayCommand]
@@ -2840,6 +2879,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             MihomoConfigCompiler.NormalizeBypassProcessList(_ws.Settings.BypassProcessNames),
             StringComparer.OrdinalIgnoreCase);
 
+        _allRunningProcesses.Clear();
+        foreach (var name in EnumerateRunningExeProcessNames())
+        {
+            _allRunningProcesses.Add(new RunningProcessItemViewModel
+            {
+                ProcessName = name,
+                IsBypassed = bypassSet.Contains(name)
+            });
+        }
+        ApplyProcessFilter();
+    }
+
+    private List<string> EnumerateRunningExeProcessNames()
+    {
         var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
@@ -2865,16 +2918,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         catch { /* ignore */ }
 
-        _allRunningProcesses.Clear();
-        foreach (var name in names)
+        foreach (var conn in _activeConnections.Values.Concat(_closedConnections))
         {
-            _allRunningProcesses.Add(new RunningProcessItemViewModel
+            var pname = (!string.IsNullOrWhiteSpace(conn.Process)
+                ? conn.Process
+                : Path.GetFileName(conn.ProcessPath))?.Trim();
+            if (string.IsNullOrWhiteSpace(pname) ||
+                pname.Equals("UNKNOWN", StringComparison.OrdinalIgnoreCase) ||
+                pname.Equals("AsyaWave.exe", StringComparison.OrdinalIgnoreCase) ||
+                pname.Equals("mihomo.exe", StringComparison.OrdinalIgnoreCase))
             {
-                ProcessName = name,
-                IsBypassed = bypassSet.Contains(name)
-            });
+                continue;
+            }
+            names.Add(pname.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? pname : $"{pname}.exe");
         }
-        ApplyProcessFilter();
+
+        return [.. names];
     }
 
     private void ApplyProcessFilter()

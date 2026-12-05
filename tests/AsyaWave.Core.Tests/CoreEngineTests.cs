@@ -1709,6 +1709,38 @@ public class CoreEngineTests
         Assert.True(missing.Count == 0, $"Undefined StaticResource key(s): {string.Join(", ", missing)}");
     }
 
+    [Fact]
+    public void MainViewModel_RuleFormProcessName_PopulatesRunningProcessesAndAllowsManualEntry()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"asyawave_rule_proc_{Guid.NewGuid():N}");
+        try
+        {
+            using var vm = new MainViewModel(tempDir);
+            vm.OpenNewRuleModal();
+            Assert.False(vm.IsRuleFormProcessName);
+
+            vm.RuleFormKind = RuleKind.ProcessName;
+            Assert.True(vm.IsRuleFormProcessName);
+            Assert.NotEmpty(vm.RuleFormRunningProcesses);
+            Assert.All(vm.RuleFormRunningProcesses, p => Assert.EndsWith(".exe", p, StringComparison.OrdinalIgnoreCase));
+
+            vm.SelectedRuleRunningProcess = "Rat Game.exe";
+            Assert.Equal("Rat Game.exe", vm.RuleFormValue);
+
+            vm.RuleFormValue = "custom_app.exe";
+            vm.SaveRuleFormCommand.Execute(null);
+
+            var saved = vm.CurrentSnapshotForTest.Rules.FirstOrDefault(r =>
+                r.Kind == RuleKind.ProcessName &&
+                string.Equals(r.Value, "custom_app.exe", StringComparison.OrdinalIgnoreCase));
+            Assert.NotNull(saved);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
+        }
+    }
+
     private sealed class BlockingSingleThreadSyncContext : SynchronizationContext, IDisposable
     {
         private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback Callback, object? State)> _queue = new();

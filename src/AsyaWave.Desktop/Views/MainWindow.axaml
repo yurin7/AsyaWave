@@ -1765,7 +1765,19 @@
 
           <StackPanel Spacing="4" IsVisible="{Binding CanEditRuleMatcher}">
             <TextBlock Text="匹配内容 (域名 / IP-CIDR / 进程名 / GEO 代码)" Classes="micro-label" />
-            <TextBox Classes="sharp-input" FontFamily="{StaticResource MonoFont}" Text="{Binding RuleFormValue}" Watermark="例如：claude.ai 或 192.168.0.0/16" />
+            <TextBox Classes="sharp-input" FontFamily="{StaticResource MonoFont}" Text="{Binding RuleFormValue}" Watermark="{Binding RuleFormValueWatermark}" />
+          </StackPanel>
+
+          <StackPanel Spacing="4" IsVisible="{Binding IsRuleFormProcessName}">
+            <TextBlock Text="从当前运行进程选择 (.exe)" Classes="micro-label" />
+            <Grid ColumnDefinitions="*,Auto">
+              <ComboBox Classes="sharp-combo" HorizontalAlignment="Stretch"
+                        PlaceholderText="选择正在运行的 .exe 进程..."
+                        ItemsSource="{Binding RuleFormRunningProcesses}"
+                        SelectedItem="{Binding SelectedRuleRunningProcess}" />
+              <Button Grid.Column="1" Content="刷新" Classes="sharp-btn" Margin="6,0,0,0" Padding="10,5"
+                      Command="{Binding RefreshRuleFormRunningProcessesCommand}" />
+            </Grid>
           </StackPanel>
 
           <StackPanel Spacing="4">
