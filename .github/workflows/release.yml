@@ -63,18 +63,18 @@ jobs:
           } elseif ($ref -eq "refs/heads/release") {
               $kind = "release"
               $candidateTag = "v$baseVer"
-              $existingTag = (git tag -l $candidateTag).Trim()
+              $existingTag = ((git tag -l $candidateTag) | Out-String).Trim()
               if ([string]::IsNullOrEmpty($existingTag)) {
                   $tag = $candidateTag
               } else {
-                  $tagCommit = (git rev-list -n 1 "refs/tags/$candidateTag").Trim()
+                  $tagCommit = ((git rev-list -n 1 "refs/tags/$candidateTag") | Out-String).Trim()
                   $headCommit = (git rev-parse HEAD).Trim()
                   if ($tagCommit -eq $headCommit) {
                       $tag = $candidateTag
                   } else {
                       $maxPatch = $patch
-                      foreach ($t in (git tag -l "v$major.$minor.*")) {
-                          if ($t.Trim() -match "^v$major\.$minor\.(\d+)$") {
+                      foreach ($t in @(git tag -l "v$major.$minor.*")) {
+                          if ($t -and $t.Trim() -match "^v$major\.$minor\.(\d+)$") {
                               $p = [int]$Matches[1]
                               if ($p -gt $maxPatch) { $maxPatch = $p }
                           }
