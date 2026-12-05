@@ -522,6 +522,14 @@
     <Setter Property="Foreground" Value="#F5B2A0" />
   </Style>
 
+  <Style Selector="FlyoutPresenter">
+    <Setter Property="Background" Value="#171C26" />
+    <Setter Property="BorderBrush" Value="#404D64" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Padding" Value="10" />
+  </Style>
+
   <!-- Crisp Non-Button Inline Tag -->
   <Style Selector="Border.inline-tag">
     <Setter Property="Background" Value="#24D6DDE8" />

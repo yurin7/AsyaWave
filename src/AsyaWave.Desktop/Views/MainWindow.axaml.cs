@@ -417,6 +417,23 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnRuleProcessFlyoutOpening(object? sender, EventArgs e)
+    {
+        if (Vm is null) return;
+        Vm.RuleFormProcessSearchQuery = string.Empty;
+        Vm.RefreshRuleFormRunningProcesses();
+    }
+
+    private void OnRuleProcessItemClicked(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        if (sender is Button { Tag: string processName } && !string.IsNullOrWhiteSpace(processName))
+        {
+            Vm.SelectRuleRunningProcess(processName);
+            RuleProcessPickerButton.Flyout?.Hide();
+        }
+    }
+
     private async void OnCopyYamlClicked(object? sender, RoutedEventArgs e)
     {
         try

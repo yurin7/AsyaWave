@@ -1724,8 +1724,20 @@ public class CoreEngineTests
             Assert.NotEmpty(vm.RuleFormRunningProcesses);
             Assert.All(vm.RuleFormRunningProcesses, p => Assert.EndsWith(".exe", p, StringComparison.OrdinalIgnoreCase));
 
-            vm.SelectedRuleRunningProcess = "Rat Game.exe";
+            int fullCount = vm.RuleFormRunningProcesses.Count;
+            var sampleProcess = vm.RuleFormRunningProcesses[0];
+            vm.RuleFormProcessSearchQuery = Path.GetFileNameWithoutExtension(sampleProcess);
+            Assert.Contains(sampleProcess, vm.RuleFormRunningProcesses);
+            vm.RuleFormProcessSearchQuery = "__no_such_proc_xyz__";
+            Assert.Empty(vm.RuleFormRunningProcesses);
+            vm.RuleFormProcessSearchQuery = string.Empty;
+            Assert.Equal(fullCount, vm.RuleFormRunningProcesses.Count);
+
+            vm.SelectRuleRunningProcess("Rat Game.exe");
             Assert.Equal("Rat Game.exe", vm.RuleFormValue);
+
+            vm.SelectedRuleRunningProcess = "Another Game.exe";
+            Assert.Equal("Another Game.exe", vm.RuleFormValue);
 
             vm.RuleFormValue = "custom_app.exe";
             vm.SaveRuleFormCommand.Execute(null);

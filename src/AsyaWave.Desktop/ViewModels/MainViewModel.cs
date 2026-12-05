@@ -441,13 +441,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _ruleFormTargetId = "DIRECT";
     [ObservableProperty] private bool _ruleFormNoResolve;
     [ObservableProperty] private string? _selectedRuleRunningProcess;
+    [ObservableProperty] private string _ruleFormProcessSearchQuery = string.Empty;
+    private readonly List<string> _allRuleFormRunningProcesses = [];
     public ObservableCollection<RuleTargetRailItem> RuleFormTargets { get; } = [];
     public ObservableCollection<string> RuleFormRunningProcesses { get; } = [];
     public bool IsEditingExistingRule => !string.IsNullOrEmpty(EditingRuleId);
     public bool CanEditRuleMatcher => !IsEditingExistingRule || (RuleFormKind != RuleKind.Match && RuleFormKind != RuleKind.RuleSet);
     public bool IsRuleFormProcessName => CanEditRuleMatcher && RuleFormKind == RuleKind.ProcessName;
     public string RuleFormValueWatermark => RuleFormKind == RuleKind.ProcessName
-        ? "例如：cs2.exe、Antigravity.exe（可直接填写或从下方选择）"
+        ? "例如：cs2.exe、Antigravity.exe（可直接填写或点击右侧选择）"
         : "例如：claude.ai 或 192.168.0.0/16";
     public string ReadOnlyRuleSummary => RuleFormKind == RuleKind.Match
         ? "MATCH · 兜底规则（始终位于最底部，仅调整目标出口）"
@@ -467,6 +469,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (!string.IsNullOrWhiteSpace(value))
             RuleFormValue = value;
+    }
+
+    partial void OnRuleFormProcessSearchQueryChanged(string value) => ApplyRuleFormProcessFilter();
+
+    public void SelectRuleRunningProcess(string? processName)
+    {
+        if (string.IsNullOrWhiteSpace(processName)) return;
+        SelectedRuleRunningProcess = processName;
+        RuleFormValue = processName;
     }
 
     // 6. Online RuleSet Preset Importer Modal (MetaCubeX .mrs / Loyalsoldier / ACL4SSR + Custom URL)
@@ -2327,6 +2338,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RuleFormValue = string.Empty;
         RuleFormLabel = string.Empty;
         SelectedRuleRunningProcess = null;
+        RuleFormProcessSearchQuery = string.Empty;
         RuleFormTargetId = string.IsNullOrWhiteSpace(presetTargetId)
             ? (SelectedRuleTargetFilter != "ALL" ? SelectedRuleTargetFilter : _ws.Settings.DefaultGroupId)
             : presetTargetId;
@@ -2349,6 +2361,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RuleModalTitle = rule.Kind == RuleKind.Match ? "修改兜底目标 (MATCH)" : $"编辑规则 // {rule.KindBadge}";
         RuleFormKind = rule.Kind;
         SelectedRuleRunningProcess = null;
+        RuleFormProcessSearchQuery = string.Empty;
         RuleFormValue = rule.Value;
         RuleFormLabel = rule.DisplayName;
         RuleFormTargetId = rule.TargetId;
@@ -2367,8 +2380,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void RefreshRuleFormRunningProcesses()
     {
         SelectedRuleRunningProcess = null;
+        _allRuleFormRunningProcesses.Clear();
+        _allRuleFormRunningProcesses.AddRange(EnumerateRunningExeProcessNames());
+        ApplyRuleFormProcessFilter();
+    }
+
+    private void ApplyRuleFormProcessFilter()
+    {
+        var q = (RuleFormProcessSearchQuery ?? string.Empty).Trim();
         RuleFormRunningProcesses.Clear();
-        foreach (var name in EnumerateRunningExeProcessNames())
+        IEnumerable<string> src = _allRuleFormRunningProcesses;
+        if (!string.IsNullOrEmpty(q))
+            src = src.Where(p => p.Contains(q, StringComparison.OrdinalIgnoreCase));
+        foreach (var name in src)
             RuleFormRunningProcesses.Add(name);
     }
 

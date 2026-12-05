@@ -1746,7 +1746,7 @@
 
     <!-- MODAL 5: RULE CREATE / EDIT -->
     <Border Name="ModalRuleBackdrop" Classes="modal-backdrop" IsVisible="False" ZIndex="82" PointerPressed="OnModalBackdropPressed">
-      <Border Name="ModalRuleCard" Classes="modal-card" Width="500" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="24"
+      <Border Name="ModalRuleCard" Classes="modal-card" Width="520" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="24"
               PointerPressed="OnModalCardPressed">
         <StackPanel Spacing="12">
           <Grid ColumnDefinitions="*,Auto">
@@ -1765,18 +1765,38 @@
 
           <StackPanel Spacing="4" IsVisible="{Binding CanEditRuleMatcher}">
             <TextBlock Text="匹配内容 (域名 / IP-CIDR / 进程名 / GEO 代码)" Classes="micro-label" />
-            <TextBox Classes="sharp-input" FontFamily="{StaticResource MonoFont}" Text="{Binding RuleFormValue}" Watermark="{Binding RuleFormValueWatermark}" />
-          </StackPanel>
-
-          <StackPanel Spacing="4" IsVisible="{Binding IsRuleFormProcessName}">
-            <TextBlock Text="从当前运行进程选择 (.exe)" Classes="micro-label" />
             <Grid ColumnDefinitions="*,Auto">
-              <ComboBox Classes="sharp-combo" HorizontalAlignment="Stretch"
-                        PlaceholderText="选择正在运行的 .exe 进程..."
-                        ItemsSource="{Binding RuleFormRunningProcesses}"
-                        SelectedItem="{Binding SelectedRuleRunningProcess}" />
-              <Button Grid.Column="1" Content="刷新" Classes="sharp-btn" Margin="6,0,0,0" Padding="10,5"
-                      Command="{Binding RefreshRuleFormRunningProcessesCommand}" />
+              <TextBox Classes="sharp-input" FontFamily="{StaticResource MonoFont}" Text="{Binding RuleFormValue}" Watermark="{Binding RuleFormValueWatermark}" />
+              <Button Name="RuleProcessPickerButton" Grid.Column="1" Content="选择进程 ▾" Classes="sharp-btn"
+                      Margin="6,0,0,0" Padding="12,0" VerticalAlignment="Stretch" VerticalContentAlignment="Center"
+                      IsVisible="{Binding IsRuleFormProcessName}"
+                      ToolTip.Tip="从当前运行的进程（游戏 / 应用 .exe）中选择">
+                <Button.Flyout>
+                  <Flyout Placement="BottomEdgeAlignedRight" Opening="OnRuleProcessFlyoutOpening">
+                    <StackPanel Spacing="8" Width="300">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBox Classes="sharp-input" Watermark="搜索游戏或应用进程名..." Text="{Binding RuleFormProcessSearchQuery}" />
+                        <Button Grid.Column="1" Content="刷新" Classes="sharp-btn" Margin="6,0,0,0" Padding="10,5"
+                                Command="{Binding RefreshRuleFormRunningProcessesCommand}" />
+                      </Grid>
+                      <ScrollViewer MaxHeight="240">
+                        <ItemsControl ItemsSource="{Binding RuleFormRunningProcesses}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                              <Button Classes="ghost-btn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,6"
+                                      Click="OnRuleProcessItemClicked" Tag="{Binding}">
+                                <TextBlock Text="{Binding}" Classes="mono" FontSize="12" Foreground="{StaticResource BoneBrush}" TextTrimming="CharacterEllipsis" />
+                              </Button>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </ScrollViewer>
+                      <TextBlock Text="未匹配到正在运行的 .exe 进程" IsVisible="{Binding !RuleFormRunningProcesses.Count}"
+                                 FontSize="11.5" Foreground="{StaticResource DimBrush}" HorizontalAlignment="Center" Margin="0,4" />
+                    </StackPanel>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
             </Grid>
           </StackPanel>
 
