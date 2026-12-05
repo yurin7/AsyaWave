@@ -17,6 +17,9 @@ internal static class Program
         if (HasFlag(args, "--uninstall"))
             return await UninstallServiceAsync();
 
+        if (HasFlag(args, "--uwp-exempt"))
+            return ApplyUwpExemptionsFromFile(GetArg(args, "--uwp-exempt"));
+
         if (HasFlag(args, "--console"))
         {
             using var host = new ServicePipeHost();
@@ -148,6 +151,25 @@ internal static class Program
                 // Ignore if currently running binary cannot delete itself immediately
             }
             return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 1;
+        }
+    }
+
+    private static int ApplyUwpExemptionsFromFile(string? sidFilePath)
+    {
+        try
+        {
+            IEnumerable<string> sids = !string.IsNullOrWhiteSpace(sidFilePath) && File.Exists(sidFilePath)
+                ? File.ReadAllLines(sidFilePath)
+                : [];
+            var (ok, msg) = UwpLoopbackHelper.ApplyExemptSids(sids);
+            if (!ok)
+                Console.Error.WriteLine(msg);
+            return ok ? 0 : 1;
         }
         catch (Exception ex)
         {

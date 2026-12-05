@@ -180,6 +180,7 @@ internal sealed class ServicePipeHost : IDisposable
             "start" => await StartCoreAsync(req, ct).ConfigureAwait(false),
             "stop" => await HandleStopAsync().ConfigureAwait(false),
             "logs" => HandleFetchLogs(req.SinceSeq),
+            "uwp_exempt" => HandleApplyUwpExemptions(req.Sids),
             _ => new CoreServiceResponse { Ok = false, Message = $"未知指令: {req.Action}" }
         };
     }
@@ -319,6 +320,12 @@ internal sealed class ServicePipeHost : IDisposable
             Version = CoreServiceProtocol.ProtocolVersion,
             Message = "已停止内核"
         };
+    }
+
+    private CoreServiceResponse HandleApplyUwpExemptions(List<string>? sids)
+    {
+        var (ok, msg) = UwpLoopbackHelper.ApplyExemptSids(sids ?? []);
+        return BuildStatusResponse(ok, msg);
     }
 
     private CoreServiceResponse HandleFetchLogs(long sinceSeq)

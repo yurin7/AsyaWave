@@ -1063,26 +1063,81 @@
         <StackPanel MaxWidth="820" HorizontalAlignment="Center" Width="780" Spacing="26">
 
           <!-- Core Engine Header -->
-          <Border BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,18">
-            <Grid ColumnDefinitions="*,Auto">
-              <StackPanel Spacing="4">
-                <StackPanel Orientation="Horizontal" Spacing="10">
-                  <TextBlock Text="Mihomo 内核" FontSize="12.5" Foreground="{StaticResource AshBrush}" />
-                  <TextBlock Text="{Binding AppVersionText}" Classes="mono" FontSize="11.5" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
+          <StackPanel Spacing="10">
+            <Border BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,18">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="4">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <TextBlock Text="Mihomo 内核" FontSize="12.5" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding AppVersionText}" Classes="mono" FontSize="11.5" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" Spacing="4" Margin="4,0,0,0">
+                      <Button Content="内置" Classes="filter-chip" Padding="7,2" FontSize="11"
+                              IsEnabled="{Binding !IsCoreBusy}"
+                              Classes.active="{Binding CoreChannel, Converter={StaticResource StrEq}, ConverterParameter=bundled}"
+                              Command="{Binding SetCoreChannelCommand}" CommandParameter="bundled"
+                              ToolTip.Tip="使用安装包自带的 Mihomo 内核" />
+                      <Button Content="Stable" Classes="filter-chip" Padding="7,2" FontSize="11"
+                              IsEnabled="{Binding !IsCoreBusy}"
+                              Classes.active="{Binding CoreChannel, Converter={StaticResource StrEq}, ConverterParameter=stable}"
+                              Command="{Binding SetCoreChannelCommand}" CommandParameter="stable"
+                              ToolTip.Tip="使用官方 Mihomo Stable 正式版内核" />
+                      <Button Content="Alpha" Classes="filter-chip" Padding="7,2" FontSize="11"
+                              IsEnabled="{Binding !IsCoreBusy}"
+                              Classes.active="{Binding CoreChannel, Converter={StaticResource StrEq}, ConverterParameter=alpha}"
+                              Command="{Binding SetCoreChannelCommand}" CommandParameter="alpha"
+                              ToolTip.Tip="使用官方 Mihomo Alpha 预览版内核" />
+                    </StackPanel>
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Bottom">
+                    <TextBlock Text="MIHOMO" Classes="mono" FontSize="28" FontWeight="Normal" Foreground="{StaticResource BoneBrush}" />
+                    <TextBlock Text="{Binding MihomoVersionText}" Classes="mono" FontSize="26" FontWeight="Normal" Foreground="{StaticResource SignalBrush}" />
+                    <TextBlock Text="{Binding CoreStatusBadge}" FontSize="12.5" Foreground="{StaticResource TealBrush}" VerticalAlignment="Bottom" Margin="8,0,0,5" />
+                  </StackPanel>
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Bottom">
-                  <TextBlock Text="MIHOMO" Classes="mono" FontSize="28" FontWeight="Normal" Foreground="{StaticResource BoneBrush}" />
-                  <TextBlock Text="{Binding MihomoVersionText}" Classes="mono" FontSize="26" FontWeight="Normal" Foreground="{StaticResource SignalBrush}" />
-                  <TextBlock Text="{Binding CoreStatusBadge}" FontSize="12.5" Foreground="{StaticResource TealBrush}" VerticalAlignment="Bottom" Margin="8,0,0,5" />
+                <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Bottom" HorizontalAlignment="Right">
+                  <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                    <Button Content="正式版" Classes="filter-chip" Padding="7,3" FontSize="11"
+                            Classes.active="{Binding UpdateChannel, Converter={StaticResource StrEq}, ConverterParameter=release}"
+                            Command="{Binding SetUpdateChannelCommand}" CommandParameter="release"
+                            ToolTip.Tip="应用更新通道：GitHub 正式版" />
+                    <Button Content="预览版" Classes="filter-chip" Padding="7,3" FontSize="11"
+                            Classes.active="{Binding UpdateChannel, Converter={StaticResource StrEq}, ConverterParameter=preview}"
+                            Command="{Binding SetUpdateChannelCommand}" CommandParameter="preview"
+                            ToolTip.Tip="应用更新通道：GitHub Preview 预发布版" />
+                    <Button Content="{Binding UpdateCheckButtonText}" Classes="sharp-btn" Padding="10,4"
+                            IsEnabled="{Binding !IsCheckingUpdate}"
+                            Command="{Binding CheckForUpdateCommand}"
+                            ToolTip.Tip="从 GitHub Releases 检查 AsyaWave 新版本" />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                    <Button Content="{Binding DownloadCoreButtonText}" Classes="sharp-btn" IsEnabled="{Binding !IsDownloadingCore}" Command="{Binding DownloadOfficialCoreCommand}" ToolTip.Tip="从官方仓库下载或更新所选通道的 Mihomo 内核" />
+                    <Button Content="退出程序" Classes="sharp-btn" Command="{Binding RequestExplicitExitCommand}" ToolTip.Tip="彻底关闭内核并退出 AsyaWave (Ctrl+Q)" />
+                    <Button Content="{Binding TxButtonText}" Classes="sharp-accent" IsEnabled="{Binding !IsCoreBusy}" Command="{Binding ToggleTransmitCommand}" />
+                  </StackPanel>
                 </StackPanel>
-              </StackPanel>
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
-                <Button Content="{Binding DownloadCoreButtonText}" Classes="sharp-btn" IsEnabled="{Binding !IsDownloadingCore}" Command="{Binding DownloadOfficialCoreCommand}" ToolTip.Tip="从官方仓库下载或更新最新 Mihomo 内核" />
-                <Button Content="退出程序" Classes="sharp-btn" Command="{Binding RequestExplicitExitCommand}" ToolTip.Tip="彻底关闭内核并退出 AsyaWave (Ctrl+Q)" />
-                <Button Content="{Binding TxButtonText}" Classes="sharp-accent" IsEnabled="{Binding !IsCoreBusy}" Command="{Binding ToggleTransmitCommand}" />
-              </StackPanel>
-            </Grid>
-          </Border>
+              </Grid>
+            </Border>
+
+            <TextBlock Text="{Binding UpdateStatusText}"
+                       IsVisible="{Binding UpdateStatusText, Converter={StaticResource StrNotEmpty}}"
+                       FontSize="11.5" Classes="mono" Foreground="{StaticResource AshBrush}" />
+
+            <Border IsVisible="{Binding HasAvailableUpdate}"
+                    Background="#18222B" BorderBrush="{StaticResource TealBrush}" BorderThickness="1" CornerRadius="2" Padding="14,10">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="{Binding AvailableUpdateVersion, StringFormat='发现 AsyaWave 新版本 v{0}'}"
+                             FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource TealBrush}" />
+                  <TextBlock Text="{Binding AvailableUpdateNotes}"
+                             FontSize="11.5" Foreground="{StaticResource AshBrush}" TextWrapping="Wrap" MaxHeight="72" />
+                </StackPanel>
+                <Button Grid.Column="1" Content="{Binding UpdateInstallButtonText}" Classes="sharp-accent"
+                        VerticalAlignment="Center" Margin="12,0,0,0"
+                        IsEnabled="{Binding !IsDownloadingUpdate}"
+                        Command="{Binding DownloadAndInstallUpdateCommand}" />
+              </Grid>
+            </Border>
+          </StackPanel>
 
           <!-- Settings Switches -->
           <StackPanel>
@@ -1093,6 +1148,48 @@
                   <TextBlock Text="开启后点击「启动代理」会自动写入本机 HTTP/SOCKS 混合代理至系统设置" FontSize="12" Foreground="{StaticResource AshBrush}" />
                 </StackPanel>
                 <ToggleButton Grid.Column="1" Classes="mech-switch" IsChecked="{Binding SystemProxyEnabled}" />
+              </Grid>
+            </Border>
+
+            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,14">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="系统代理守护 (Proxy Guard)" FontSize="14.5" Foreground="{StaticResource BoneBrush}" />
+                  <TextBlock Text="每 5 秒检查一次系统代理，若被游戏加速器或其他软件清空/改写则自动恢复（搭配下方进程白名单使用）" FontSize="12" Foreground="{StaticResource AshBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+                <ToggleButton Grid.Column="1" Classes="mech-switch" IsChecked="{Binding SystemProxyGuardEnabled}" />
+              </Grid>
+            </Border>
+
+            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,14">
+              <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="3">
+                    <TextBlock Text="游戏加速器共存 · 进程直连白名单" FontSize="14.5" Foreground="{StaticResource BoneBrush}" />
+                    <TextBlock Text="命中进程在所有规则之前强制 DIRECT 直连，避免与 UU / 雷神 / 奇游 / 迅游等加速器抢占游戏流量（支持逗号分隔 .exe）" FontSize="12" Foreground="{StaticResource AshBrush}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button Content="扫描进程" Classes="sharp-btn" Padding="10,5" Command="{Binding OpenProcessPickerModalCommand}" ToolTip.Tip="从当前正在运行的进程中勾选" />
+                    <Button Content="常用预设" Classes="sharp-btn" Padding="10,5" Command="{Binding AddCommonAcceleratorsCommand}" ToolTip.Tip="加入常见游戏及加速器进程名" />
+                    <Button Content="应用" Classes="sharp-accent" Padding="10,5" Command="{Binding ApplyBypassProcessesCommand}" />
+                  </StackPanel>
+                </Grid>
+                <TextBox Classes="sharp-input" FontFamily="{StaticResource MonoFont}"
+                         Watermark="例如：cs2.exe, VALORANT-Win64-Shipping.exe, DeltaForceClient-Win64-Shipping.exe"
+                         Text="{Binding BypassProcessesText}" />
+              </StackPanel>
+            </Border>
+
+            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,14">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="UWP 应用回环豁免 (Loopback)" FontSize="14.5" Foreground="{StaticResource BoneBrush}" />
+                  <TextBlock Text="{Binding UwpSummaryText}" FontSize="12" Foreground="{StaticResource AshBrush}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <Button Content="管理豁免" Classes="sharp-btn" Padding="10,5" IsEnabled="{Binding !IsApplyingUwp}" Command="{Binding OpenUwpModalCommand}" />
+                  <Button Content="一键全部豁免" Classes="sharp-accent" Padding="10,5" IsEnabled="{Binding !IsApplyingUwp}" Command="{Binding ExemptAllUwpCommand}" />
+                </StackPanel>
               </Grid>
             </Border>
 
@@ -1141,17 +1238,17 @@
                           IsEnabled="{Binding !IsCoreBusy}"
                           Classes.active="{Binding TunStack, Converter={StaticResource StrEq}, ConverterParameter=mixed}"
                           Command="{Binding SetTunStackCommand}" CommandParameter="mixed"
-                          ToolTip.Tip="混合协议栈（TCP 走系统栈，UDP 走用户态 gVisor）：高并发 UDP/PCDN 场景开销略高于 SYSTEM" />
+                          ToolTip.Tip="混合协议栈（Windows 全局接管推荐）：TCP 走系统栈，UDP/DNS 走用户态 gVisor，兼容性与稳定性最佳" />
                   <Button Content="SYSTEM" Classes="filter-chip" Padding="10,5"
                           IsEnabled="{Binding !IsCoreBusy}"
                           Classes.active="{Binding TunStack, Converter={StaticResource StrEq}, ConverterParameter=system}"
                           Command="{Binding SetTunStackCommand}" CommandParameter="system"
-                          ToolTip.Tip="Windows 原生协议栈（推荐）：TCP/UDP 吞吐最高、延迟最低，看直播/下载最流畅" />
+                          ToolTip.Tip="Windows 原生协议栈：TCP/UDP 均走系统栈、吞吐最高，但在部分多网卡/虚拟化环境下可能出现个别软件漏接" />
                   <Button Content="GVISOR" Classes="filter-chip" Padding="10,5"
                           IsEnabled="{Binding !IsCoreBusy}"
                           Classes.active="{Binding TunStack, Converter={StaticResource StrEq}, ConverterParameter=gvisor}"
                           Command="{Binding SetTunStackCommand}" CommandParameter="gvisor"
-                          ToolTip.Tip="纯用户态网络协议栈（兼容性兜底）：大带宽吞吐较低，仅在其他模式异常时使用" />
+                          ToolTip.Tip="纯用户态网络协议栈（兼容性兜底）：TCP/UDP 均走用户态 gVisor，大带宽吞吐略低，适合疑难兼容场景" />
                   <Button Content="重新激活" Classes="sharp-accent" Padding="10,5" Margin="6,0,0,0"
                           IsVisible="{Binding CanRetryTunActivation}"
                           IsEnabled="{Binding !IsCoreBusy}"
@@ -1184,7 +1281,7 @@
               <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Spacing="3">
                   <TextBlock Text="TUN 严格路由 (strict-route)" FontSize="14.5" Foreground="{StaticResource BoneBrush}" />
-                  <TextBlock Text="可选防泄漏开关（如同时使用 Hyper-V / VMware / 多网卡导致无网请保持关闭）" FontSize="12" Foreground="{StaticResource AshBrush}" />
+                  <TextBlock Text="防止 Windows 多网卡 DNS 泄露，有助于接管忽略系统代理的应用（如 Antigravity / CLI 工具；若导致虚拟机无网再关闭）" FontSize="12" Foreground="{StaticResource AshBrush}" />
                 </StackPanel>
                 <ToggleButton Grid.Column="1" Classes="mech-switch" IsChecked="{Binding TunStrictRoute}" />
               </Grid>
@@ -1989,6 +2086,96 @@
               <Button Content="关闭" Classes="sharp-btn" Command="{Binding CloseAllModalsCommand}" />
             </StackPanel>
           </Grid>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- MODAL 11: UWP LOOPBACK EXEMPTION MANAGER -->
+    <Border Name="ModalUwpBackdrop" Classes="modal-backdrop" IsVisible="False" ZIndex="83" PointerPressed="OnModalBackdropPressed">
+      <Border Name="ModalUwpCard" Classes="modal-card" Width="640" MaxHeight="620" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="24"
+              PointerPressed="OnModalCardPressed">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="2">
+              <TextBlock Text="UWP 应用回环豁免" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
+              <TextBlock Text="仅系统代理模式下需要豁免（Microsoft Store、Xbox、微软应用等访问本地代理端口）" FontSize="11.5" Foreground="{StaticResource AshBrush}" />
+            </StackPanel>
+            <Button Grid.Column="1" Content="ESC" Classes="ghost-btn" Command="{Binding CloseAllModalsCommand}" />
+          </Grid>
+
+          <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+            <TextBox Classes="sharp-input" Watermark="搜索 UWP 应用名称或包名..." Text="{Binding UwpSearchQuery}" />
+            <Button Grid.Column="1" Content="刷新" Classes="sharp-btn" Margin="8,0,0,0" Command="{Binding RefreshUwpAppsCommand}" />
+            <Button Grid.Column="2" Content="全选" Classes="sharp-btn" Margin="6,0,0,0" Command="{Binding SelectAllUwpCommand}" />
+            <Button Grid.Column="3" Content="清空" Classes="sharp-btn" Margin="6,0,0,0" Command="{Binding ClearAllUwpCommand}" />
+          </Grid>
+
+          <ScrollViewer MaxHeight="360">
+            <ItemsControl ItemsSource="{Binding FilteredUwpApps}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:UwpAppItemViewModel">
+                  <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="8,7">
+                    <Grid ColumnDefinitions="Auto,*">
+                      <CheckBox IsChecked="{Binding IsExempt}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                      <StackPanel Grid.Column="1" Spacing="1">
+                        <TextBlock Text="{Binding DisplayName}" FontSize="13" Foreground="{StaticResource BoneBrush}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding PackageFamilyName}" Classes="mono" FontSize="10.5" Foreground="{StaticResource DimBrush}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="{Binding UwpSummaryText}" FontSize="11.5" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+              <Button Content="取消" Classes="sharp-btn" Command="{Binding CloseAllModalsCommand}" />
+              <Button Content="保存并应用" Classes="sharp-accent" IsEnabled="{Binding !IsApplyingUwp}" Command="{Binding SaveUwpExemptionsCommand}" />
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- MODAL 12: RUNNING PROCESS BYPASS PICKER -->
+    <Border Name="ModalProcessPickerBackdrop" Classes="modal-backdrop" IsVisible="False" ZIndex="84" PointerPressed="OnModalBackdropPressed">
+      <Border Name="ModalProcessPickerCard" Classes="modal-card" Width="540" MaxHeight="580" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="24"
+              PointerPressed="OnModalCardPressed">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="2">
+              <TextBlock Text="选择当前运行进程加入直连白名单" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
+              <TextBlock Text="点击进程即可实时加入或移出白名单（命中进程直接 DIRECT，不走代理节点）" FontSize="11.5" Foreground="{StaticResource AshBrush}" />
+            </StackPanel>
+            <Button Grid.Column="1" Content="ESC" Classes="ghost-btn" Command="{Binding CloseAllModalsCommand}" />
+          </Grid>
+
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBox Classes="sharp-input" Watermark="过滤进程名（如 cs2、steam、uu...）" Text="{Binding ProcessSearchQuery}" />
+            <Button Grid.Column="1" Content="刷新" Classes="sharp-btn" Margin="8,0,0,0" Command="{Binding RefreshRunningProcessesCommand}" />
+          </Grid>
+
+          <ScrollViewer MaxHeight="340">
+            <ItemsControl ItemsSource="{Binding RunningProcesses}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:RunningProcessItemViewModel">
+                  <Button Classes="ghost-btn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="10,7"
+                          Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ToggleRunningProcessBypassCommand}"
+                          CommandParameter="{Binding}">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="{Binding ProcessName}" Classes="mono" FontSize="12.5" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="✓ 白名单直连" FontSize="11.5" Foreground="{StaticResource TealBrush}" IsVisible="{Binding IsBypassed}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="+ 添加" FontSize="11.5" Foreground="{StaticResource DimBrush}" IsVisible="{Binding !IsBypassed}" VerticalAlignment="Center" />
+                    </Grid>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+
+          <Button Content="完成" Classes="sharp-accent" HorizontalAlignment="Right" Command="{Binding CloseAllModalsCommand}" />
         </StackPanel>
       </Border>
     </Border>

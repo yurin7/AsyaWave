@@ -326,15 +326,31 @@ public class CoreEngineTests
         var snapshot = WorkspaceRepository.CreateStarterWorkspace();
         snapshot.Settings.TunStack = "mixed";
         snapshot.Settings.TunStrictRoute = true;
+        snapshot.Settings.Ipv6 = true;
 
         var compiled = MihomoConfigCompiler.Compile(snapshot);
 
         Assert.False(compiled.HasErrors);
         Assert.Contains("strict-route: true", compiled.Yaml);
+        Assert.Contains("mtu: 1500", compiled.Yaml);
         Assert.Contains("endpoint-independent-nat: false", compiled.Yaml);
-        Assert.Contains("route-exclude-address:", compiled.Yaml);
-        Assert.Contains("- 127.0.0.0/8", compiled.Yaml);
-        Assert.Contains("- 192.168.0.0/16", compiled.Yaml);
+        Assert.DoesNotContain("route-exclude-address:", compiled.Yaml);
+        Assert.DoesNotContain("fc00::/7", compiled.Yaml);
+        Assert.Contains("fake-ip-range6: fc00::/18", compiled.Yaml);
+        Assert.Contains("IP-CIDR,127.0.0.0/8,DIRECT,no-resolve", compiled.Yaml);
+        Assert.Contains("IP-CIDR,10.0.0.0/8,DIRECT,no-resolve", compiled.Yaml);
+        Assert.Contains("IP-CIDR,172.16.0.0/12,DIRECT,no-resolve", compiled.Yaml);
+        Assert.Contains("IP-CIDR,169.254.0.0/16,DIRECT,no-resolve", compiled.Yaml);
+        Assert.Contains("IP-CIDR,192.168.0.0/16,DIRECT,no-resolve", compiled.Yaml);
+        Assert.Contains("IP-CIDR6,fe80::/10,DIRECT,no-resolve", compiled.Yaml);
+
+        var lines = compiled.Yaml.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        int privateCidrCount = lines.Count(l => l.Contains("IP-CIDR,192.168.0.0/16,", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(1, privateCidrCount);
+        int guardIdx = Array.FindIndex(lines, l => l.Contains("IP-CIDR,127.0.0.0/8,DIRECT,no-resolve", StringComparison.OrdinalIgnoreCase));
+        int matchIdx = Array.FindIndex(lines, l => l.StartsWith("- MATCH,", StringComparison.OrdinalIgnoreCase));
+        Assert.True(guardIdx >= 0 && matchIdx > guardIdx);
+
         Assert.Contains("sniffer:", compiled.Yaml);
         Assert.Contains("force-dns-mapping: true", compiled.Yaml);
         Assert.Contains("parse-pure-ip: true", compiled.Yaml);
@@ -358,11 +374,13 @@ public class CoreEngineTests
     }
 
     [Theory]
-    [InlineData("mixed", false)]
-    [InlineData("gvisor", false)]
-    [InlineData("system", false)]
-    [InlineData("mixed", true)]
-    public void BundledMihomoBinary_ValidatesCompiledTunAndSnifferYamlSchema(string stack, bool ipv6)
+    [InlineData("mixed", false, false)]
+    [InlineData("gvisor", false, false)]
+    [InlineData("system", false, false)]
+    [InlineData("mixed", true, true)]
+    [InlineData("system", true, true)]
+    [InlineData("gvisor", true, true)]
+    public void BundledMihomoBinary_ValidatesCompiledTunAndSnifferYamlSchema(string stack, bool ipv6, bool strictRoute)
     {
         var mihomoExe = Path.Combine(AppContext.BaseDirectory, "core", "mihomo.exe");
         Assert.True(File.Exists(mihomoExe), $"Bundled mihomo.exe missing at {mihomoExe}");
@@ -371,7 +389,7 @@ public class CoreEngineTests
         snapshot.RuleSets.Clear();
         snapshot.Rules.RemoveAll(r => r.Kind is RuleKind.RuleSet or RuleKind.GeoIp or RuleKind.GeoSite);
         snapshot.Settings.TunStack = stack;
-        snapshot.Settings.TunStrictRoute = false;
+        snapshot.Settings.TunStrictRoute = strictRoute;
         snapshot.Settings.Ipv6 = ipv6;
 
         var compiled = MihomoConfigCompiler.Compile(snapshot);
@@ -1419,6 +1437,242 @@ public class CoreEngineTests
         {
             try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
         }
+    }
+
+    [Fact]
+    public void NetworkDiagnostics_HasIpv4TakeoverRoute_DetectsDefaultAndSplitDefaultRoutes()
+    {
+        const uint tunIf = 42;
+        const uint wlanIf = 4;
+
+        Assert.True(NetworkDiagnostics.HasIpv4TakeoverRoute(
+            [(0u, 0u, tunIf), (0u, 0u, wlanIf)],
+            tunIf));
+
+        Assert.True(NetworkDiagnostics.HasIpv4TakeoverRoute(
+            [(0u, 0x00000080u, tunIf), (0x00000080u, 0x00000080u, tunIf)],
+            tunIf));
+
+        Assert.False(NetworkDiagnostics.HasIpv4TakeoverRoute(
+            [(0u, 0x00000080u, tunIf)],
+            tunIf));
+
+        Assert.False(NetworkDiagnostics.HasIpv4TakeoverRoute(
+            [(0u, 0u, wlanIf), (0x0100000Au, 0x00FFFFFFu, tunIf)],
+            tunIf));
+    }
+
+    [Fact]
+    public async Task MihomoService_VerifyRuntimeTunState_MarksInactiveWhenAdapterHasNoTakeoverRoute()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"AsyaWave_TunNoRoute_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var serverTask = Task.Run(async () =>
+        {
+            while (!cts.IsCancellationRequested)
+            {
+                try
+                {
+                    using var client = await listener.AcceptTcpClientAsync(cts.Token);
+                    using var stream = client.GetStream();
+                    var buf = new byte[1024];
+                    _ = await stream.ReadAsync(buf, cts.Token);
+
+                    const string body = "{\"tun\":{\"enable\":true,\"stack\":\"Mixed\"}}";
+                    var resp = $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {Encoding.UTF8.GetByteCount(body)}\r\nConnection: close\r\n\r\n{body}";
+                    var bytes = Encoding.UTF8.GetBytes(resp);
+                    await stream.WriteAsync(bytes, cts.Token);
+                    await stream.FlushAsync(cts.Token);
+                }
+                catch (OperationCanceledException) { break; }
+            }
+        }, cts.Token);
+
+        try
+        {
+            using var svc = new MihomoService(tempDir, allowCoreService: false);
+            var settings = new AppSettings { ApiHost = "127.0.0.1", ApiPort = port, TunStack = "mixed" };
+
+            await svc.VerifyRuntimeTunStateForTestAsync(
+                settings,
+                [],
+                [],
+                adapterUpCheck: _ => true,
+                maxAttempts: 2,
+                retryDelayMs: 10,
+                ct: cts.Token,
+                routeTakeoverCheck: _ => false);
+
+            cts.Cancel();
+            Assert.False(svc.ActualTunActive);
+            Assert.Equal(string.Empty, svc.ActualTunStack);
+            Assert.NotNull(svc.LastTunWarning);
+            Assert.Contains("未接管系统路由", svc.LastTunWarning);
+            try { await serverTask; } catch { /* ignore */ }
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
+        }
+    }
+
+    [Fact]
+    public void Compile_BypassProcessNames_EmitsTopPriorityDirectRules_AndValidatesWithMihomo()
+    {
+        var mihomoExe = Path.Combine(AppContext.BaseDirectory, "core", "mihomo.exe");
+        Assert.True(File.Exists(mihomoExe), $"Bundled mihomo.exe missing at {mihomoExe}");
+
+        var snapshot = WorkspaceRepository.CreateStarterWorkspace();
+        snapshot.RuleSets.Clear();
+        snapshot.Rules.RemoveAll(r => r.Kind is RuleKind.RuleSet or RuleKind.GeoIp or RuleKind.GeoSite);
+        snapshot.Settings.TunStack = "mixed";
+        snapshot.Settings.BypassProcessNames = ["cs2.exe", "CS2.EXE", "VALORANT-Win64-Shipping.exe,extra"];
+
+        var compiled = MihomoConfigCompiler.Compile(snapshot);
+        Assert.False(compiled.HasErrors);
+
+        var lines = compiled.Yaml.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        int cs2Idx = Array.FindIndex(lines, l => l.Equals("- PROCESS-NAME,cs2.exe,DIRECT", StringComparison.Ordinal));
+        int valIdx = Array.FindIndex(lines, l => l.Equals("- PROCESS-NAME,VALORANT-Win64-Shipping.exe,DIRECT", StringComparison.Ordinal));
+        int matchIdx = Array.FindIndex(lines, l => l.StartsWith("- MATCH,", StringComparison.Ordinal));
+        Assert.Equal(1, lines.Count(l => l.Equals("- PROCESS-NAME,cs2.exe,DIRECT", StringComparison.OrdinalIgnoreCase)));
+        Assert.True(cs2Idx >= 0 && valIdx > cs2Idx && matchIdx > valIdx);
+
+        var trace = MihomoConfigCompiler.TraceRoute(snapshot, "cs2.exe");
+        Assert.Contains("DIRECT 直连", trace.HopDescriptions);
+
+        var tempDir = Path.Combine(Path.GetTempPath(), $"asyawave_bypass_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var cfgPath = Path.Combine(tempDir, "runtime.yaml");
+            File.WriteAllText(cfgPath, compiled.Yaml, new UTF8Encoding(false));
+            using var proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = mihomoExe,
+                Arguments = $"-t -d \"{tempDir}\" -f \"{cfgPath}\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            });
+            Assert.NotNull(proc);
+            string stdout = proc!.StandardOutput.ReadToEnd();
+            string stderr = proc.StandardError.ReadToEnd();
+            Assert.True(proc.WaitForExit(15000));
+            Assert.True(proc.ExitCode == 0, $"mihomo -t failed:\n{stdout}\n{stderr}");
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
+        }
+    }
+
+    [Fact]
+    public void Compile_TunExcludeInterfaces_OmitsSelfAndValidatesWithMihomo()
+    {
+        var mihomoExe = Path.Combine(AppContext.BaseDirectory, "core", "mihomo.exe");
+        Assert.True(File.Exists(mihomoExe), $"Bundled mihomo.exe missing at {mihomoExe}");
+
+        var snapshot = WorkspaceRepository.CreateStarterWorkspace();
+        snapshot.RuleSets.Clear();
+        snapshot.Rules.RemoveAll(r => r.Kind is RuleKind.RuleSet or RuleKind.GeoIp or RuleKind.GeoSite);
+        snapshot.Settings.TunStack = "mixed";
+        snapshot.Settings.TunExcludeInterfaces = ["AsyaWave", "UU-TAP", "uu-tap", "  "];
+
+        var compiled = MihomoConfigCompiler.Compile(snapshot);
+        Assert.False(compiled.HasErrors);
+        Assert.Contains("exclude-interface:", compiled.Yaml);
+        Assert.Contains("- UU-TAP", compiled.Yaml);
+        Assert.DoesNotContain("- AsyaWave", compiled.Yaml);
+
+        var tempDir = Path.Combine(Path.GetTempPath(), $"asyawave_exif_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var cfgPath = Path.Combine(tempDir, "runtime.yaml");
+            File.WriteAllText(cfgPath, compiled.Yaml, new UTF8Encoding(false));
+            using var proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = mihomoExe,
+                Arguments = $"-t -d \"{tempDir}\" -f \"{cfgPath}\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            });
+            Assert.NotNull(proc);
+            string stdout = proc!.StandardOutput.ReadToEnd();
+            string stderr = proc.StandardError.ReadToEnd();
+            Assert.True(proc.WaitForExit(15000));
+            Assert.True(proc.ExitCode == 0, $"mihomo -t failed:\n{stdout}\n{stderr}");
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
+        }
+    }
+
+    [Fact]
+    public void AppUpdateService_VersionComparison_AndSha256Parsing()
+    {
+        Assert.True(AppUpdateService.IsNewerVersion("1.0.0", "1.1.0"));
+        Assert.True(AppUpdateService.IsNewerVersion("1.0.0-preview.3", "1.0.0-preview.10"));
+        Assert.True(AppUpdateService.IsNewerVersion("1.0.0-preview.10", "1.0.0"));
+        Assert.True(AppUpdateService.IsNewerVersion("1.0.0-preview.10+abc1234", "1.1.0"));
+        Assert.False(AppUpdateService.IsNewerVersion("1.1.0", "1.1.0"));
+        Assert.False(AppUpdateService.IsNewerVersion("1.1.0", "1.0.9"));
+        Assert.False(AppUpdateService.IsNewerVersion("1.1.0", "1.1.0-preview.5"));
+
+        const string sums = """
+            0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  AsyaWave-Setup-1.1.0-win-x64.exe
+            fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210 *AsyaWave-1.1.0-win-x64.zip
+            """;
+        Assert.Equal(
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            AppUpdateService.ParseExpectedSha256(sums, "AsyaWave-Setup-1.1.0-win-x64.exe"));
+        Assert.Null(AppUpdateService.ParseExpectedSha256(sums, "nonexistent.exe"));
+    }
+
+    [Fact]
+    public void UwpLoopbackHelper_SidValidation_AndCheckNetIsolationParsing()
+    {
+        Assert.True(UwpLoopbackHelper.IsValidAppContainerSid("S-1-15-2-1609473798-1231923017-684268153-4268514328"));
+        Assert.False(UwpLoopbackHelper.IsValidAppContainerSid("S-1-5-18"));
+        Assert.False(UwpLoopbackHelper.IsValidAppContainerSid("not-a-sid"));
+
+        const string output = """
+            列出环回免除的 AppContainer
+
+            [1] -----------------------------------------------------------------
+                名称: microsoft.windowsstore_8wekyb3d8bbwe
+                SID:  S-1-15-2-1609473798-1231923017-684268153-4268514328-882773646-2760585773-1760938157
+            """;
+        var sids = UwpLoopbackHelper.ParseCheckNetIsolationSids(output);
+        Assert.Single(sids);
+        Assert.Contains("S-1-15-2-1609473798-1231923017-684268153-4268514328-882773646-2760585773-1760938157", sids);
+    }
+
+    [Fact]
+    public void App_BuildTrayToolTip_IncludesLiveSpeedsAndStaysUnderWindowsLimit()
+    {
+        var standby = AsyaWave.Desktop.App.BuildTrayToolTip(false, false, false, 7890, "↑ 1.0 KB/s", "↓ 2.0 KB/s");
+        Assert.Equal("AsyaWave · 待机", standby);
+
+        var runningTun = AsyaWave.Desktop.App.BuildTrayToolTip(true, true, true, 7890, "↑ 128.5 KB/s", "↓ 12.4 MB/s");
+        Assert.Contains("AsyaWave · 运行中 (TUN 已激活 · :7890)", runningTun);
+        Assert.Contains("↑ 128.5 KB/s", runningTun);
+        Assert.Contains("↓ 12.4 MB/s", runningTun);
+        Assert.True(runningTun.Length <= 127);
+
+        var longRate = AsyaWave.Desktop.App.BuildTrayToolTip(true, true, false, 7890, new string('A', 100), new string('B', 100));
+        Assert.True(longRate.Length <= 127);
     }
 
     private sealed class BlockingSingleThreadSyncContext : SynchronizationContext, IDisposable

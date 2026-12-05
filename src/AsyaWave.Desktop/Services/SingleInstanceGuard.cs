@@ -7,24 +7,45 @@ internal static class SingleInstanceGuard
 {
     private const string DefaultMutexName = @"Local\AsyaWave.SingleInstance.Mutex";
     private const string DefaultEventName = @"Local\AsyaWave.SingleInstance.ShowEvent";
+    private const string DefaultQuitEventName = @"Local\AsyaWave.SingleInstance.QuitEvent";
 
     private static Mutex? _mutex;
     private static EventWaitHandle? _showEvent;
+    private static EventWaitHandle? _quitEvent;
     private static Thread? _listenerThread;
     private static volatile bool _stopping;
 
-    private static (string MutexName, string EventName) ResolveNames(string? scopeKey)
+    private static (string MutexName, string EventName, string QuitEventName) ResolveNames(string? scopeKey)
     {
         if (string.IsNullOrWhiteSpace(scopeKey))
-            return (DefaultMutexName, DefaultEventName);
+            return (DefaultMutexName, DefaultEventName, DefaultQuitEventName);
 
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(scopeKey)))[..12];
-        return ($"{DefaultMutexName}.{hash}", $"{DefaultEventName}.{hash}");
+        return ($"{DefaultMutexName}.{hash}", $"{DefaultEventName}.{hash}", $"{DefaultQuitEventName}.{hash}");
+    }
+
+    public static bool SignalQuitExisting(string? scopeKey = null)
+    {
+        var (_, _, quitEventName) = ResolveNames(scopeKey);
+        try
+        {
+            if (EventWaitHandle.TryOpenExisting(quitEventName, out var existingQuit))
+            {
+                using (existingQuit)
+                    existingQuit.Set();
+                return true;
+            }
+        }
+        catch
+        {
+            // Ignore when no running instance is listening
+        }
+        return false;
     }
 
     public static bool AcquireOrSignalExisting(bool waitForExit, string? scopeKey = null)
     {
-        var (mutexName, eventName) = ResolveNames(scopeKey);
+        var (mutexName, eventName, quitEventName) = ResolveNames(scopeKey);
         bool createdNew = false;
         var deadline = waitForExit ? DateTime.UtcNow.AddSeconds(3) : DateTime.UtcNow;
 
@@ -62,23 +83,29 @@ internal static class SingleInstanceGuard
 
         _stopping = false;
         _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, eventName);
+        _quitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, quitEventName);
         return true;
     }
 
-    public static void StartListening(Action onActivateRequested)
+    public static void StartListening(Action onActivateRequested, Action? onQuitRequested = null)
     {
-        if (_showEvent is null || _listenerThread is not null) return;
+        if (_showEvent is null || _quitEvent is null || _listenerThread is not null) return;
 
         _listenerThread = new Thread(() =>
         {
-            while (!_stopping && _showEvent is not null)
+            var handles = new WaitHandle[] { _showEvent, _quitEvent };
+            while (!_stopping && _showEvent is not null && _quitEvent is not null)
             {
                 try
                 {
-                    if (_showEvent.WaitOne())
-                    {
-                        if (_stopping) break;
+                    int idx = WaitHandle.WaitAny(handles);
+                    if (_stopping) break;
+                    if (idx == 0)
                         onActivateRequested();
+                    else if (idx == 1)
+                    {
+                        onQuitRequested?.Invoke();
+                        break;
                     }
                 }
                 catch
@@ -98,8 +125,11 @@ internal static class SingleInstanceGuard
     {
         _stopping = true;
         try { _showEvent?.Set(); } catch { /* ignore */ }
+        try { _quitEvent?.Set(); } catch { /* ignore */ }
         try { _showEvent?.Dispose(); } catch { /* ignore */ }
+        try { _quitEvent?.Dispose(); } catch { /* ignore */ }
         _showEvent = null;
+        _quitEvent = null;
 
         if (_mutex is not null)
         {

@@ -167,6 +167,8 @@ public partial class MainWindow : Window
             case nameof(MainViewModel.IsExistingRulePickerOpen): SyncModalOpenClass(ModalExistingRuleBackdrop, Vm.IsExistingRulePickerOpen); break;
             case nameof(MainViewModel.IsGlobalExitPickerOpen): SyncModalOpenClass(ModalQuickRouteBackdrop, Vm.IsGlobalExitPickerOpen); break;
             case nameof(MainViewModel.IsConnectionDetailOpen): SyncModalOpenClass(ModalConnectionDetailBackdrop, Vm.IsConnectionDetailOpen); break;
+            case nameof(MainViewModel.IsUwpModalOpen): SyncModalOpenClass(ModalUwpBackdrop, Vm.IsUwpModalOpen); break;
+            case nameof(MainViewModel.IsProcessPickerModalOpen): SyncModalOpenClass(ModalProcessPickerBackdrop, Vm.IsProcessPickerModalOpen); break;
         }
     }
 

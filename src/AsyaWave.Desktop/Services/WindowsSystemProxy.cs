@@ -8,6 +8,9 @@ namespace AsyaWave.Desktop.Services;
 
 public static partial class WindowsSystemProxy
 {
+    public const string DefaultProxyOverride =
+        "localhost;127.*;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.20.*;172.21.*;172.22.*;172.23.*;172.24.*;172.25.*;172.26.*;172.27.*;172.28.*;172.29.*;172.30.*;172.31.*;192.168.*;<local>";
+
     private const int InternetOptionSettingsChanged = 39;
     private const int InternetOptionRefresh = 37;
 
@@ -31,7 +34,7 @@ public static partial class WindowsSystemProxy
         }
     }
 
-    public static bool SetSystemProxy(bool enable, int mixedPort)
+    public static bool SetSystemProxy(bool enable, int mixedPort, string? customBypass = null)
     {
         try
         {
@@ -43,9 +46,10 @@ public static partial class WindowsSystemProxy
             if (enable)
             {
                 key.SetValue("ProxyServer", $"127.0.0.1:{mixedPort}", RegistryValueKind.String);
-                key.SetValue("ProxyOverride",
-                    "localhost;127.*;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.20.*;172.21.*;172.22.*;172.23.*;172.24.*;172.25.*;172.26.*;172.27.*;172.28.*;172.29.*;172.30.*;172.31.*;192.168.*;<local>",
-                    RegistryValueKind.String);
+                var bypass = string.IsNullOrWhiteSpace(customBypass)
+                    ? DefaultProxyOverride
+                    : customBypass.Trim();
+                key.SetValue("ProxyOverride", bypass, RegistryValueKind.String);
             }
 
             InternetSetOptionW(0, InternetOptionSettingsChanged, 0, 0);
@@ -56,6 +60,14 @@ public static partial class WindowsSystemProxy
         {
             return false;
         }
+    }
+
+    public static bool EnsureSystemProxyActive(int mixedPort, string? customBypass = null)
+    {
+        if (IsSystemProxyPointingToLocalPort(mixedPort))
+            return false;
+
+        return SetSystemProxy(true, mixedPort, customBypass);
     }
 
     public static bool IsSystemProxyPointingToLocalPort(int port)
@@ -155,6 +167,56 @@ public static partial class WindowsSystemProxy
             "已卸载 TUN 后台服务",
             "服务卸载失败",
             ct);
+    }
+
+    public static async Task<(bool Success, string Message)> ApplyUwpExemptionsElevatedAsync(
+        IReadOnlyList<string> sids,
+        CancellationToken ct = default)
+    {
+        var bundledExe = Path.Combine(AppContext.BaseDirectory, "service", "AsyaWave.Service.exe");
+        var installedExe = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            "AsyaWave",
+            "Service",
+            "AsyaWave.Service.exe");
+        var serviceExe = File.Exists(bundledExe) ? bundledExe : installedExe;
+        if (!File.Exists(serviceExe))
+            return (false, "未找到服务执行程序 AsyaWave.Service.exe");
+
+        var tempFile = Path.Combine(Path.GetTempPath(), $"asyawave_uwp_{Guid.NewGuid():N}.txt");
+        try
+        {
+            await File.WriteAllLinesAsync(tempFile, sids, ct).ConfigureAwait(false);
+            return await RunElevatedServiceCommandAsync(
+                serviceExe,
+                $"--uwp-exempt \"{tempFile}\"",
+                $"已应用 {sids.Count} 个 UWP 应用回环豁免",
+                "应用 UWP 回环豁免失败",
+                ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            try { if (File.Exists(tempFile)) File.Delete(tempFile); } catch { /* ignore */ }
+        }
+    }
+
+    public static bool LaunchInstaller(string installerPath)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(installerPath) || !File.Exists(installerPath))
+                return false;
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = installerPath,
+                UseShellExecute = true
+            });
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public static bool IsAutoStartEnabled()

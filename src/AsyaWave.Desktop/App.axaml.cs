@@ -24,6 +24,7 @@ public partial class App : Application
     private NativeMenuItem? _modeDirectMenuItem;
     private bool _isSyncingTray;
     private bool _isShuttingDown;
+    private long _lastSpeedTooltipTickMs;
 
     public override void Initialize()
     {
@@ -53,8 +54,9 @@ public partial class App : Application
             _mainViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
             SetupTrayIcon(desktop);
-            SingleInstanceGuard.StartListening(() =>
-                Dispatcher.UIThread.Post(() => ShowMainWindow(desktop)));
+            SingleInstanceGuard.StartListening(
+                onActivateRequested: () => Dispatcher.UIThread.Post(() => ShowMainWindow(desktop)),
+                onQuitRequested: () => Dispatcher.UIThread.Post(() => ShutdownApp(desktop)));
 
             desktop.ShutdownRequested += (_, _) => CleanupOnExit();
             desktop.Exit += (_, _) => CleanupOnExit();
@@ -229,6 +231,17 @@ public partial class App : Application
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(MainViewModel.UpRateText) or nameof(MainViewModel.DownRateText))
+        {
+            long now = Environment.TickCount64;
+            if (now - _lastSpeedTooltipTickMs >= 900)
+            {
+                _lastSpeedTooltipTickMs = now;
+                Dispatcher.UIThread.Post(UpdateTrayToolTipOnly);
+            }
+            return;
+        }
+
         if (e.PropertyName is nameof(MainViewModel.IsCoreRunning)
             or nameof(MainViewModel.IsCoreBusy)
             or nameof(MainViewModel.SystemProxyEnabled)
@@ -240,6 +253,41 @@ public partial class App : Application
         {
             Dispatcher.UIThread.Post(SyncTrayState);
         }
+    }
+
+    public static string BuildTrayToolTip(
+        bool isCoreRunning,
+        bool isTunEnabled,
+        bool isTunRuntimeActive,
+        int mixedPort,
+        string? upRateText,
+        string? downRateText)
+    {
+        if (!isCoreRunning)
+            return "AsyaWave · 待机";
+
+        string header = isTunRuntimeActive
+            ? $"AsyaWave · 运行中 (TUN 已激活 · :{mixedPort})"
+            : (isTunEnabled
+                ? $"AsyaWave · 运行中 (TUN 未生效 · :{mixedPort})"
+                : $"AsyaWave · 运行中 (:{mixedPort})");
+
+        string up = string.IsNullOrWhiteSpace(upRateText) ? "↑ 0.0 KB/s" : upRateText.Trim();
+        string down = string.IsNullOrWhiteSpace(downRateText) ? "↓ 0.0 KB/s" : downRateText.Trim();
+        string tip = $"{header}\n{up}  {down}";
+        return tip.Length <= 127 ? tip : tip[..127];
+    }
+
+    private void UpdateTrayToolTipOnly()
+    {
+        if (_mainViewModel is null || _trayIcon is null) return;
+        _trayIcon.ToolTipText = BuildTrayToolTip(
+            _mainViewModel.IsCoreRunning,
+            _mainViewModel.IsTunEnabled,
+            _mainViewModel.IsTunRuntimeActive,
+            _mainViewModel.MixedPort,
+            _mainViewModel.UpRateText,
+            _mainViewModel.DownRateText);
     }
 
     private void SyncTrayState()
@@ -274,13 +322,13 @@ public partial class App : Application
             if (_modeGlobalMenuItem is not null) _modeGlobalMenuItem.IsChecked = mode == "global";
             if (_modeDirectMenuItem is not null) _modeDirectMenuItem.IsChecked = mode == "direct";
 
-            _trayIcon.ToolTipText = _mainViewModel.IsCoreRunning
-                ? (_mainViewModel.IsTunRuntimeActive
-                    ? $"AsyaWave · 运行中 (TUN 已激活 · :{_mainViewModel.MixedPort})"
-                    : (_mainViewModel.IsTunEnabled
-                        ? $"AsyaWave · 运行中 (TUN 未生效 · :{_mainViewModel.MixedPort})"
-                        : $"AsyaWave · 运行中 (:{_mainViewModel.MixedPort})"))
-                : "AsyaWave · 待机";
+            _trayIcon.ToolTipText = BuildTrayToolTip(
+                _mainViewModel.IsCoreRunning,
+                _mainViewModel.IsTunEnabled,
+                _mainViewModel.IsTunRuntimeActive,
+                _mainViewModel.MixedPort,
+                _mainViewModel.UpRateText,
+                _mainViewModel.DownRateText);
         }
         finally
         {

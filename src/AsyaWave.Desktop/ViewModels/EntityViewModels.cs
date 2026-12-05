@@ -401,3 +401,21 @@ public sealed class ConnectionItemViewModel
             AccentHex = "#E26D53";
     }
 }
+
+public sealed partial class UwpAppItemViewModel : ObservableObject
+{
+    public string Sid { get; init; } = string.Empty;
+    public string PackageFamilyName { get; init; } = string.Empty;
+    public string DisplayName { get; init; } = string.Empty;
+
+    [ObservableProperty]
+    private bool _isExempt;
+}
+
+public sealed partial class RunningProcessItemViewModel : ObservableObject
+{
+    public string ProcessName { get; init; } = string.Empty;
+
+    [ObservableProperty]
+    private bool _isBypassed;
+}

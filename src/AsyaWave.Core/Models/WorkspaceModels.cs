@@ -268,11 +268,17 @@ public sealed class AppSettings
     public string LogLevel { get; set; } = "info";
     public string MihomoBinaryPath { get; set; } = string.Empty;
     public bool SystemProxyEnabled { get; set; } = true;
+    public bool SystemProxyGuardEnabled { get; set; } = true;
+    public string SystemProxyBypass { get; set; } = string.Empty;
+    public List<string> BypassProcessNames { get; set; } = [];
+    public List<string> TunExcludeInterfaces { get; set; } = [];
+    public string CoreChannel { get; set; } = "bundled"; // bundled | stable | alpha | custom
+    public string UpdateChannel { get; set; } = "release"; // release | preview
     public string TunStack { get; set; } = ""; // "" (disabled) | "mixed" | "system" | "gvisor"
     public bool TunStrictRoute { get; set; } = false;
     public bool CloseToTray { get; set; } = true;
     public bool AutoStartProxy { get; set; } = false;
-    public string LastTunStack { get; set; } = "system";
+    public string LastTunStack { get; set; } = "mixed";
     public string DefaultGroupId { get; set; } = "g-default";
     public string? GlobalExitId { get; set; }
     public bool RuleAutoUpdate { get; set; } = true;

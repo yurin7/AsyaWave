@@ -12,6 +12,7 @@
   <ItemGroup>
     <Compile Include="..\AsyaWave.Core\Mihomo\CoreServiceProtocol.cs" Link="CoreServiceProtocol.cs" />
     <Compile Include="..\AsyaWave.Core\Mihomo\WindowsProcessJob.cs" Link="WindowsProcessJob.cs" />
+    <Compile Include="..\AsyaWave.Core\Mihomo\UwpLoopbackHelper.cs" Link="UwpLoopbackHelper.cs" />
   </ItemGroup>
 
 </Project>

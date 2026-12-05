@@ -67,6 +67,7 @@ Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
+Filename: "{app}\service\AsyaWave.Service.exe"; Parameters: "--install --source ""{app}\service"" --core ""{app}\core\mihomo.exe"""; Verb: runas; Flags: shellexec runhidden waituntilterminated skipifdoesntexist; Check: IsCoreServiceInstalled
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
@@ -78,4 +79,30 @@ Filename: "taskkill.exe"; Parameters: "/F /IM mihomo.exe"; Flags: runhidden wait
 function IsCoreServiceInstalled: Boolean;
 begin
   Result := RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\AsyaWaveCoreService');
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  AppExe: String;
+  ResultCode: Integer;
+  I: Integer;
+begin
+  Result := '';
+  AppExe := ExpandConstant('{app}\{#MyAppExeName}');
+  if FileExists(AppExe) then
+  begin
+    Exec(AppExe, '--quit', '', SW_HIDE, ewNoWait, ResultCode);
+    for I := 0 to 12 do
+    begin
+      Sleep(200);
+      if not CheckForMutexes('Local\AsyaWave.SingleInstance.Mutex') then
+        Break;
+    end;
+    if CheckForMutexes('Local\AsyaWave.SingleInstance.Mutex') then
+    begin
+      Exec('taskkill.exe', '/F /IM {#MyAppExeName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+      Exec('taskkill.exe', '/F /IM mihomo.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+      Sleep(300);
+    end;
+  end;
 end;

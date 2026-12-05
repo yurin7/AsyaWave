@@ -76,6 +76,9 @@ public sealed class MihomoService : IDisposable
     public string RuntimeConfigPath => Path.Combine(_runtimeDir, "runtime.yaml");
     public string RulesetDirectory => Path.Combine(_runtimeDir, "ruleset");
     public string DefaultCoreBinaryPath => Path.Combine(_runtimeDir, "core", "mihomo.exe");
+    public string StableCoreBinaryPath => Path.Combine(_runtimeDir, "core", "mihomo-stable.exe");
+    public string AlphaCoreBinaryPath => Path.Combine(_runtimeDir, "core", "mihomo-alpha.exe");
+    public string UpdatesDirectory => Path.Combine(_runtimeDir, "updates");
 
     public MihomoService(string runtimeDir, bool allowCoreService = true)
     {
@@ -117,17 +120,48 @@ public sealed class MihomoService : IDisposable
         }
     }
 
+    public Task<CoreServiceResponse?> ApplyUwpExemptionsViaServiceAsync(IReadOnlyList<string> sids, CancellationToken ct = default) =>
+        _allowCoreService ? _serviceClient.ApplyUwpExemptionsAsync(sids, ct) : Task.FromResult<CoreServiceResponse?>(null);
+
+    public Task<(bool Success, AppReleaseInfo? Latest, bool HasUpdate, string Message)> CheckForAppUpdateAsync(
+        string currentVersion,
+        string channel,
+        CancellationToken ct = default) =>
+        AppUpdateService.CheckForUpdateAsync(_http, currentVersion, channel, ct);
+
+    public Task<(bool Success, string InstallerPathOrError)> DownloadAppInstallerAsync(
+        AppReleaseInfo release,
+        IProgress<string>? progress = null,
+        CancellationToken ct = default) =>
+        AppUpdateService.DownloadInstallerAsync(_http, release, UpdatesDirectory, progress, ct);
+
     public string? ResolveMihomoBinaryPath(AppSettings settings)
     {
+        var bundled = Path.Combine(AppContext.BaseDirectory, "core", "mihomo.exe");
+        var sideBySide = Path.Combine(AppContext.BaseDirectory, "mihomo.exe");
+        var channel = (settings.CoreChannel ?? string.Empty).Trim().ToLowerInvariant();
+
+        if (channel == "bundled")
+        {
+            if (File.Exists(bundled)) return bundled;
+            if (File.Exists(sideBySide)) return sideBySide;
+        }
+        else if (channel == "stable")
+        {
+            if (File.Exists(StableCoreBinaryPath)) return StableCoreBinaryPath;
+            if (File.Exists(DefaultCoreBinaryPath)) return DefaultCoreBinaryPath;
+        }
+        else if (channel == "alpha")
+        {
+            if (File.Exists(AlphaCoreBinaryPath)) return AlphaCoreBinaryPath;
+        }
+
         if (!string.IsNullOrWhiteSpace(settings.MihomoBinaryPath) && File.Exists(settings.MihomoBinaryPath))
             return settings.MihomoBinaryPath;
 
-        var bundled = Path.Combine(AppContext.BaseDirectory, "core", "mihomo.exe");
         if (File.Exists(bundled)) return bundled;
-
-        var sideBySide = Path.Combine(AppContext.BaseDirectory, "mihomo.exe");
         if (File.Exists(sideBySide)) return sideBySide;
-
+        if (File.Exists(StableCoreBinaryPath)) return StableCoreBinaryPath;
         if (File.Exists(DefaultCoreBinaryPath)) return DefaultCoreBinaryPath;
         return null;
     }
@@ -779,12 +813,25 @@ public sealed class MihomoService : IDisposable
         }
     }
 
-    public async Task<(bool Success, string PathOrError)> DownloadOfficialMihomoAsync(IProgress<string>? progress = null, CancellationToken ct = default)
+    public Task<(bool Success, string PathOrError)> DownloadOfficialMihomoAsync(IProgress<string>? progress = null, CancellationToken ct = default) =>
+        DownloadMihomoCoreAsync("stable", progress, ct);
+
+    public async Task<(bool Success, string PathOrError)> DownloadMihomoCoreAsync(
+        string channel,
+        IProgress<string>? progress = null,
+        CancellationToken ct = default)
     {
+        bool isAlpha = string.Equals(channel?.Trim(), "alpha", StringComparison.OrdinalIgnoreCase);
+        var releaseEndpoint = isAlpha
+            ? "https://api.github.com/repos/MetaCubeX/mihomo/releases/tags/Prerelease-Alpha"
+            : "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest";
+        var targetPath = isAlpha ? AlphaCoreBinaryPath : StableCoreBinaryPath;
+        var label = isAlpha ? "Alpha 预览版" : "Stable 正式版";
+
         try
         {
-            progress?.Report("正在查询 MetaCubeX/mihomo 最新 Windows x64 版本...");
-            using var req = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest");
+            progress?.Report($"正在查询 MetaCubeX/mihomo {label} Windows x64...");
+            using var req = new HttpRequestMessage(HttpMethod.Get, releaseEndpoint);
             req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
             using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
             resp.EnsureSuccessStatusCode();
@@ -805,23 +852,48 @@ public sealed class MihomoService : IDisposable
                     break;
                 }
             }
-            if (downloadUrl is null) return (false, "未找到 windows-amd64.zip");
+            if (downloadUrl is null) return (false, $"未找到 {label} windows-amd64.zip");
 
-            progress?.Report($"正在下载 {assetName}...");
-            using var zipResp = await _http.GetAsync(downloadUrl, ct).ConfigureAwait(false);
-            zipResp.EnsureSuccessStatusCode();
             var zipPath = Path.Combine(_runtimeDir, "core", "mihomo-download.zip");
-            await using (var fs = File.Create(zipPath))
-                await zipResp.Content.CopyToAsync(fs, ct).ConfigureAwait(false);
+            Exception? lastDownloadEx = null;
+            bool downloaded = false;
+
+            foreach (var mirror in GithubMirrors)
+            {
+                var url = string.IsNullOrEmpty(mirror) ? downloadUrl : mirror + downloadUrl;
+                try
+                {
+                    progress?.Report(string.IsNullOrEmpty(mirror)
+                        ? $"正在下载 {assetName}..."
+                        : $"直连超时，尝试镜像下载 {assetName}...");
+                    using var zipResp = await _http.GetAsync(url, ct).ConfigureAwait(false);
+                    zipResp.EnsureSuccessStatusCode();
+                    await using (var fs = File.Create(zipPath))
+                        await zipResp.Content.CopyToAsync(fs, ct).ConfigureAwait(false);
+                    downloaded = true;
+                    break;
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    lastDownloadEx = ex;
+                }
+            }
+
+            if (!downloaded)
+                return (false, $"下载失败: {lastDownloadEx?.Message ?? "网络异常"}");
 
             using (var archive = ZipFile.OpenRead(zipPath))
             {
                 var exeEntry = archive.Entries.FirstOrDefault(e => e.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
                 if (exeEntry is null) return (false, "压缩包中未发现 .exe");
-                exeEntry.ExtractToFile(DefaultCoreBinaryPath, overwrite: true);
+                exeEntry.ExtractToFile(targetPath, overwrite: true);
             }
-            File.Delete(zipPath);
-            return (true, DefaultCoreBinaryPath);
+            try { File.Delete(zipPath); } catch { /* ignore */ }
+            return (true, targetPath);
         }
         catch (Exception ex)
         {
@@ -914,8 +986,9 @@ public sealed class MihomoService : IDisposable
         Func<string, bool>? adapterUpCheck = null,
         int maxAttempts = 12,
         int retryDelayMs = 250,
-        CancellationToken ct = default) =>
-        VerifyRuntimeTunStateAsync(settings, startupLogs, competingAdapters, ct, adapterUpCheck, maxAttempts, retryDelayMs);
+        CancellationToken ct = default,
+        Func<string, bool>? routeTakeoverCheck = null) =>
+        VerifyRuntimeTunStateAsync(settings, startupLogs, competingAdapters, ct, adapterUpCheck, maxAttempts, retryDelayMs, routeTakeoverCheck);
 
     private async Task VerifyRuntimeTunStateAsync(
         AppSettings settings,
@@ -924,7 +997,8 @@ public sealed class MihomoService : IDisposable
         CancellationToken ct = default,
         Func<string, bool>? adapterUpCheck = null,
         int maxAttempts = 12,
-        int retryDelayMs = 250)
+        int retryDelayMs = 250,
+        Func<string, bool>? routeTakeoverCheck = null)
     {
         var configuredStack = (settings.TunStack ?? string.Empty).Trim().ToLowerInvariant();
         if (string.IsNullOrEmpty(configuredStack))
@@ -934,10 +1008,14 @@ public sealed class MihomoService : IDisposable
         }
 
         var checkAdapter = adapterUpCheck ?? (name => NetworkDiagnostics.IsTunAdapterUp(name));
+        var checkRoute = routeTakeoverCheck ?? (adapterUpCheck is null
+            ? (Func<string, bool>)(name => NetworkDiagnostics.HasTunTakeoverRoute(name))
+            : (_ => true));
         int attempts = Math.Max(1, maxAttempts);
         bool? apiTunEnabled = null;
         string? apiTunStack = null;
         bool adapterUp = false;
+        bool routeActive = false;
         string tunErr = string.Empty;
 
         for (int attempt = 0; attempt < attempts; attempt++)
@@ -945,8 +1023,9 @@ public sealed class MihomoService : IDisposable
             ct.ThrowIfCancellationRequested();
             (apiTunEnabled, apiTunStack) = await QueryControllerTunStateAsync(settings, ct).ConfigureAwait(false);
             adapterUp = checkAdapter("AsyaWave");
+            routeActive = adapterUp && checkRoute("AsyaWave");
 
-            if (adapterUp && apiTunEnabled != false)
+            if (adapterUp && routeActive && apiTunEnabled != false)
                 break;
 
             if (_usingCoreService)
@@ -966,7 +1045,7 @@ public sealed class MihomoService : IDisposable
                 await Task.Delay(retryDelayMs, ct).ConfigureAwait(false);
         }
 
-        bool active = adapterUp && apiTunEnabled != false;
+        bool active = adapterUp && routeActive && apiTunEnabled != false;
 
         string? warning = null;
         if (!active)
@@ -977,6 +1056,8 @@ public sealed class MihomoService : IDisposable
                 warning = $"检测到其他虚拟网卡 ({string.Join(", ", competingAdapters)}) 正在运行，AsyaWave TUN 未激活";
             else if (apiTunEnabled == false)
                 warning = "内核未启用 TUN 模块，当前仅端口代理生效";
+            else if (adapterUp && !routeActive)
+                warning = "AsyaWave 虚拟网卡已创建但未接管系统路由，部分软件可能绕过代理（建议关闭其他 VPN 或切换 MIXED/GVISOR 重试）";
             else
                 warning = "未检测到 AsyaWave 虚拟网卡，TUN 可能未成功接管";
 
@@ -1018,7 +1099,10 @@ public sealed class MihomoService : IDisposable
         AllowLan = source.AllowLan,
         Ipv6 = source.Ipv6,
         TunStack = source.TunStack,
-        TunStrictRoute = source.TunStrictRoute
+        TunStrictRoute = source.TunStrictRoute,
+        CoreChannel = source.CoreChannel,
+        MihomoBinaryPath = source.MihomoBinaryPath,
+        TunExcludeInterfaces = [.. source.TunExcludeInterfaces]
     };
 
     private static bool RequiresProcessRestart(AppSettings next, AppSettings? prev)
@@ -1029,7 +1113,10 @@ public sealed class MihomoService : IDisposable
                next.Ipv6 != prev.Ipv6 ||
                next.MixedPort != prev.MixedPort ||
                next.ApiPort != prev.ApiPort ||
-               next.AllowLan != prev.AllowLan;
+               next.AllowLan != prev.AllowLan ||
+               !string.Equals(next.CoreChannel ?? "", prev.CoreChannel ?? "", StringComparison.OrdinalIgnoreCase) ||
+               !string.Equals(next.MihomoBinaryPath ?? "", prev.MihomoBinaryPath ?? "", StringComparison.OrdinalIgnoreCase) ||
+               !next.TunExcludeInterfaces.SequenceEqual(prev.TunExcludeInterfaces, StringComparer.OrdinalIgnoreCase);
     }
 
     private void ResetTunRuntimeState()
@@ -1234,7 +1321,8 @@ public sealed class MihomoService : IDisposable
 
                         var (apiEnabled, apiStack) = await QueryControllerTunStateAsync(settings, ct).ConfigureAwait(false);
                         bool adapterUp = NetworkDiagnostics.IsTunAdapterUp("AsyaWave");
-                        bool nowActive = adapterUp && apiEnabled != false;
+                        bool routeActive = adapterUp && NetworkDiagnostics.HasTunTakeoverRoute("AsyaWave");
+                        bool nowActive = adapterUp && routeActive && apiEnabled != false;
                         string nowStack = nowActive
                             ? (string.IsNullOrWhiteSpace(apiStack) ? configuredStack : apiStack)
                             : string.Empty;
@@ -1249,6 +1337,10 @@ public sealed class MihomoService : IDisposable
                         else if (apiEnabled == false)
                         {
                             nowWarning = "内核未启用 TUN 模块，当前仅端口代理生效";
+                        }
+                        else if (adapterUp && !routeActive)
+                        {
+                            nowWarning = "AsyaWave 虚拟网卡已创建但未接管系统路由，部分软件可能绕过代理（建议关闭其他 VPN 或切换 MIXED/GVISOR 重试）";
                         }
                         else
                         {

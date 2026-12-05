@@ -582,10 +582,59 @@ public static class MihomoConfigCompiler
             compiledRules.Add($"{directive},{rawVal},{targetName}{noRes}");
         }
 
+        var bypassProcesses = NormalizeBypassProcessList(snapshot.Settings.BypassProcessNames);
+        if (bypassProcesses.Count > 0)
+        {
+            var bypassRules = bypassProcesses
+                .Select(p => $"PROCESS-NAME,{p},DIRECT")
+                .ToList();
+            compiledRules.InsertRange(0, bypassRules);
+        }
+
         if (!hasExplicitMatch)
         {
             var fallback = ResolveTargetName(snapshot.Settings.DefaultGroupId, output.EntityIdToMihomoName, "DIRECT", output);
             compiledRules.Add($"MATCH,{fallback}");
+        }
+
+        var tunStack = (snapshot.Settings.TunStack ?? string.Empty).Trim().ToLowerInvariant();
+        var tunEnabled = tunStack is "mixed" or "system" or "gvisor";
+        if (tunEnabled)
+        {
+            var existingCidrs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var r in compiledRules)
+            {
+                if (r.StartsWith("IP-CIDR,", StringComparison.OrdinalIgnoreCase) ||
+                    r.StartsWith("IP-CIDR6,", StringComparison.OrdinalIgnoreCase))
+                {
+                    var parts = r.Split(',');
+                    if (parts.Length >= 2)
+                        existingCidrs.Add(parts[1].Trim());
+                }
+            }
+
+            var tunDirectGuards = new List<(string Directive, string Cidr)>
+            {
+                ("IP-CIDR", "127.0.0.0/8"),
+                ("IP-CIDR", "10.0.0.0/8"),
+                ("IP-CIDR", "172.16.0.0/12"),
+                ("IP-CIDR", "169.254.0.0/16"),
+                ("IP-CIDR", "192.168.0.0/16")
+            };
+            if (snapshot.Settings.Ipv6)
+                tunDirectGuards.Add(("IP-CIDR6", "fe80::/10"));
+
+            var missingGuards = tunDirectGuards
+                .Where(g => existingCidrs.Add(g.Cidr))
+                .Select(g => $"{g.Directive},{g.Cidr},DIRECT,no-resolve")
+                .ToList();
+
+            if (missingGuards.Count > 0)
+            {
+                int insertAt = compiledRules.FindIndex(r => r.StartsWith("MATCH,", StringComparison.OrdinalIgnoreCase));
+                if (insertAt < 0) insertAt = compiledRules.Count;
+                compiledRules.InsertRange(insertAt, missingGuards);
+            }
         }
 
         // 6. Assemble Mihomo configuration
@@ -652,28 +701,7 @@ public static class MihomoConfigCompiler
                 ["geosite"] = "https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geosite.dat",
                 ["mmdb"] = "https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/country.mmdb"
             },
-            ["dns"] = new Dictionary<string, object?>
-            {
-                ["enable"] = true,
-                ["ipv6"] = snapshot.Settings.Ipv6,
-                ["use-hosts"] = true,
-                ["use-system-hosts"] = true,
-                ["enhanced-mode"] = "fake-ip",
-                ["fake-ip-range"] = "198.18.0.1/16",
-                ["fake-ip-filter"] = fakeIpFilters,
-                ["default-nameserver"] = new List<string> { "223.5.5.5", "119.29.29.29" },
-                ["proxy-server-nameserver"] = new List<string> { "223.5.5.5", "119.29.29.29", "https://dns.alidns.com/dns-query" },
-                ["direct-nameserver"] = new List<string> { "223.5.5.5", "119.29.29.29" },
-                ["nameserver"] = new List<string> { "223.5.5.5", "119.29.29.29", "https://dns.alidns.com/dns-query", "https://doh.pub/dns-query" },
-                ["nameserver-policy"] = new Dictionary<string, object?>
-                {
-                    ["+.lan"] = "system",
-                    ["+.local"] = "system",
-                    ["+.msftconnecttest.com"] = new List<string> { "223.5.5.5", "119.29.29.29" },
-                    ["+.msftncsi.com"] = new List<string> { "223.5.5.5", "119.29.29.29" },
-                    ["+.cn"] = new List<string> { "223.5.5.5", "119.29.29.29" }
-                }
-            },
+            ["dns"] = BuildDnsDictionary(snapshot.Settings, fakeIpFilters),
             ["sniffer"] = new Dictionary<string, object?>
             {
                 ["enable"] = true,
@@ -702,35 +730,26 @@ public static class MihomoConfigCompiler
             }
         };
 
-        var tunStack = (snapshot.Settings.TunStack ?? string.Empty).Trim().ToLowerInvariant();
-        if (tunStack is "mixed" or "system" or "gvisor")
+        if (tunEnabled)
         {
-            var routeExcludes = new List<string>
-            {
-                "127.0.0.0/8",
-                "10.0.0.0/8",
-                "172.16.0.0/12",
-                "192.168.0.0/16",
-                "169.254.0.0/16"
-            };
-            if (snapshot.Settings.Ipv6)
-            {
-                routeExcludes.Add("fc00::/7");
-                routeExcludes.Add("fe80::/10");
-            }
-
-            root["tun"] = new Dictionary<string, object?>
+            var tunDict = new Dictionary<string, object?>
             {
                 ["enable"] = true,
                 ["stack"] = tunStack,
                 ["device"] = "AsyaWave",
+                ["mtu"] = 1500,
                 ["auto-route"] = true,
                 ["strict-route"] = snapshot.Settings.TunStrictRoute,
                 ["auto-detect-interface"] = true,
                 ["endpoint-independent-nat"] = false,
-                ["route-exclude-address"] = routeExcludes,
                 ["dns-hijack"] = new List<string> { "any:53", "tcp://any:53" }
             };
+
+            var excludeIfs = NormalizeTunExcludeInterfaces(snapshot.Settings.TunExcludeInterfaces);
+            if (excludeIfs.Count > 0)
+                tunDict["exclude-interface"] = excludeIfs;
+
+            root["tun"] = tunDict;
         }
         else
         {
@@ -742,6 +761,8 @@ public static class MihomoConfigCompiler
         if (ruleProviders.Count > 0)
             root["rule-providers"] = ruleProviders;
         root["rules"] = compiledRules;
+
+        AuditCompiledConfig(root, snapshot, output);
 
         var header =
             "# ───────────────────────────────────────────────────────────\n" +
@@ -776,6 +797,22 @@ public static class MihomoConfigCompiler
         }
 
         var result = new RouteTraceResult { Query = query };
+        var bypassProcesses = NormalizeBypassProcessList(snapshot.Settings.BypassProcessNames);
+        var matchedBypass = bypassProcesses.FirstOrDefault(p =>
+            string.Equals(p, query, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(p, query + ".exe", StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrEmpty(matchedBypass))
+        {
+            result = new RouteTraceResult
+            {
+                Query = query,
+                MatchedRuleSummary = $"PROCESS-NAME: {matchedBypass} (进程直连白名单)"
+            };
+            result.HopDescriptions.Add($"规则命中 [{result.MatchedRuleSummary}]");
+            result.HopDescriptions.Add("DIRECT 直连");
+            return result;
+        }
+
         var ruleSetById = ToSafeDict(snapshot.RuleSets, r => r.Id);
 
         var orderedRules = snapshot.Rules
@@ -920,6 +957,159 @@ public static class MihomoConfigCompiler
                 dict.TryAdd(key, item);
         }
         return dict;
+    }
+
+    public static List<string> NormalizeBypassProcessList(IEnumerable<string>? rawNames)
+    {
+        var results = new List<string>();
+        if (rawNames is null) return results;
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in rawNames)
+        {
+            var clean = (raw ?? string.Empty).Replace('\r', ' ').Replace('\n', ' ').Trim();
+            if (clean.Contains(','))
+                clean = clean.Split(',')[0].Trim();
+            if (string.IsNullOrWhiteSpace(clean))
+                continue;
+            if (seen.Add(clean))
+                results.Add(clean);
+        }
+        return results;
+    }
+
+    public static List<string> NormalizeTunExcludeInterfaces(IEnumerable<string>? rawInterfaces)
+    {
+        var results = new List<string>();
+        if (rawInterfaces is null) return results;
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in rawInterfaces)
+        {
+            var clean = (raw ?? string.Empty).Replace('\r', ' ').Replace('\n', ' ').Trim();
+            if (string.IsNullOrWhiteSpace(clean) ||
+                string.Equals(clean, "AsyaWave", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            if (seen.Add(clean))
+                results.Add(clean);
+        }
+        return results;
+    }
+
+    private static void AuditCompiledConfig(
+        Dictionary<string, object?> root,
+        WorkspaceSnapshot snapshot,
+        CompiledMihomoOutput output)
+    {
+        var tunStack = (snapshot.Settings.TunStack ?? string.Empty).Trim().ToLowerInvariant();
+        if (tunStack is "mixed" or "system" or "gvisor")
+        {
+            if (root.TryGetValue("tun", out var tunObj) && tunObj is Dictionary<string, object?> tunDict)
+            {
+                if (tunDict.TryGetValue("mtu", out var mtuObj) is false || mtuObj is not int mtu || mtu is < 1280 or > 1500)
+                {
+                    output.Diagnostics.Add(new CompileDiagnostic
+                    {
+                        Severity = "Error",
+                        Message = "内部校验异常：TUN MTU 缺失或超出安全范围 (1280-1500)。"
+                    });
+                }
+
+                if (!tunDict.TryGetValue("auto-route", out var arObj) || arObj is not true)
+                {
+                    output.Diagnostics.Add(new CompileDiagnostic
+                    {
+                        Severity = "Error",
+                        Message = "内部校验异常：TUN auto-route 未启用。"
+                    });
+                }
+
+                if (!tunDict.TryGetValue("dns-hijack", out var dhObj) ||
+                    dhObj is not IEnumerable<string> dhList ||
+                    !dhList.Any(x => string.Equals(x, "any:53", StringComparison.OrdinalIgnoreCase)))
+                {
+                    output.Diagnostics.Add(new CompileDiagnostic
+                    {
+                        Severity = "Error",
+                        Message = "内部校验异常：TUN dns-hijack 缺少 any:53。"
+                    });
+                }
+
+                if (tunDict.TryGetValue("route-exclude-address", out var reaObj) && reaObj is IEnumerable<string> reaList)
+                {
+                    var forbidden = reaList.FirstOrDefault(x =>
+                        string.Equals(x, "fc00::/7", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(x, "198.18.0.0/16", StringComparison.OrdinalIgnoreCase));
+                    if (!string.IsNullOrEmpty(forbidden))
+                    {
+                        output.Diagnostics.Add(new CompileDiagnostic
+                        {
+                            Severity = "Error",
+                            Message = $"内部校验异常：TUN route-exclude-address 包含禁用网段 {forbidden}。"
+                        });
+                    }
+                }
+            }
+        }
+
+        if (snapshot.Settings.Ipv6 &&
+            root.TryGetValue("dns", out var dnsObj) &&
+            dnsObj is Dictionary<string, object?> dnsDict)
+        {
+            if (!dnsDict.TryGetValue("fake-ip-range6", out var range6) ||
+                !string.Equals(range6?.ToString(), "fc00::/18", StringComparison.OrdinalIgnoreCase))
+            {
+                output.Diagnostics.Add(new CompileDiagnostic
+                {
+                    Severity = "Error",
+                    Message = "内部校验异常：开启 IPv6 时缺少 fake-ip-range6: fc00::/18。"
+                });
+            }
+        }
+
+        if (NormalizeBypassProcessList(snapshot.Settings.BypassProcessNames).Count > 0 &&
+            (!root.TryGetValue("find-process-mode", out var fpm) ||
+             !string.Equals(fpm?.ToString(), "always", StringComparison.OrdinalIgnoreCase)))
+        {
+            output.Diagnostics.Add(new CompileDiagnostic
+            {
+                Severity = "Error",
+                Message = "内部校验异常：存在进程直连白名单时 find-process-mode 必须为 always。"
+            });
+        }
+    }
+
+    private static Dictionary<string, object?> BuildDnsDictionary(AppSettings settings, List<string> fakeIpFilters)
+    {
+        var dns = new Dictionary<string, object?>
+        {
+            ["enable"] = true,
+            ["ipv6"] = settings.Ipv6,
+            ["use-hosts"] = true,
+            ["use-system-hosts"] = true,
+            ["enhanced-mode"] = "fake-ip",
+            ["fake-ip-range"] = "198.18.0.1/16"
+        };
+
+        if (settings.Ipv6)
+            dns["fake-ip-range6"] = "fc00::/18";
+
+        dns["fake-ip-filter"] = fakeIpFilters;
+        dns["default-nameserver"] = new List<string> { "223.5.5.5", "119.29.29.29" };
+        dns["proxy-server-nameserver"] = new List<string> { "223.5.5.5", "119.29.29.29", "https://dns.alidns.com/dns-query" };
+        dns["direct-nameserver"] = new List<string> { "223.5.5.5", "119.29.29.29" };
+        dns["nameserver"] = new List<string> { "223.5.5.5", "119.29.29.29", "https://dns.alidns.com/dns-query", "https://doh.pub/dns-query" };
+        dns["nameserver-policy"] = new Dictionary<string, object?>
+        {
+            ["+.lan"] = "system",
+            ["+.local"] = "system",
+            ["+.msftconnecttest.com"] = new List<string> { "223.5.5.5", "119.29.29.29" },
+            ["+.msftncsi.com"] = new List<string> { "223.5.5.5", "119.29.29.29" },
+            ["+.cn"] = new List<string> { "223.5.5.5", "119.29.29.29" }
+        };
+        return dns;
     }
 
     private static Dictionary<string, object?> BuildProxyDictionary(ProxyNode node, string mihomoName, string? dialerProxy)

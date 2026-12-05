@@ -8,8 +8,14 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        bool waitForOldInstance = args.Any(a => string.Equals(a, "--elevated-relaunch", StringComparison.OrdinalIgnoreCase));
         string? dataDirArg = ResolveDataDirOverride(args);
+        if (args.Any(a => string.Equals(a, "--quit", StringComparison.OrdinalIgnoreCase)))
+        {
+            SingleInstanceGuard.SignalQuitExisting(dataDirArg);
+            return;
+        }
+
+        bool waitForOldInstance = args.Any(a => string.Equals(a, "--elevated-relaunch", StringComparison.OrdinalIgnoreCase));
         if (!SingleInstanceGuard.AcquireOrSignalExisting(waitForOldInstance, dataDirArg))
             return;
 

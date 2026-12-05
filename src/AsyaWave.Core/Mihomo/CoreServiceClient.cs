@@ -71,4 +71,7 @@ public sealed class CoreServiceClient
 
     public Task<CoreServiceResponse?> FetchLogsAsync(long sinceSeq, CancellationToken ct = default) =>
         SendAsync(new CoreServiceRequest { Action = "logs", SinceSeq = sinceSeq }, 2000, ct);
+
+    public Task<CoreServiceResponse?> ApplyUwpExemptionsAsync(IReadOnlyList<string> sids, CancellationToken ct = default) =>
+        SendAsync(new CoreServiceRequest { Action = "uwp_exempt", Sids = [.. sids] }, 5000, ct);
 }

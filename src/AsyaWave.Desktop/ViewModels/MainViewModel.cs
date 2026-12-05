@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Reflection;
 using AsyaWave.Core.Compiler;
 using AsyaWave.Core.Mihomo;
@@ -31,6 +32,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private WorkspaceSnapshot _ws;
     private CompiledMihomoOutput _lastCompiled = new();
     private CancellationTokenSource? _toastCts;
+    private CancellationTokenSource? _proxyGuardCts;
+    private AppReleaseInfo? _latestReleaseInfo;
+    private readonly List<UwpAppItemViewModel> _allUwpApps = [];
     private readonly object _toastLock = new();
     private readonly object _logLock = new();
     private readonly object _testStateLock = new();
@@ -217,6 +221,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // View 4: System & Engine + Subscriptions + Logs + YAML Inspector
     // ──────────────────────────────────────────────────────────────────
     [ObservableProperty] private bool _systemProxyEnabled;
+    [ObservableProperty] private bool _systemProxyGuardEnabled = true;
+    [ObservableProperty] private string _bypassProcessesText = string.Empty;
+    [ObservableProperty] private string _coreChannel = "bundled";
+    [ObservableProperty] private string _updateChannel = "release";
+    [ObservableProperty] private bool _isCheckingUpdate;
+    [ObservableProperty] private bool _isDownloadingUpdate;
+    [ObservableProperty] private bool _hasAvailableUpdate;
+    [ObservableProperty] private string _availableUpdateVersion = string.Empty;
+    [ObservableProperty] private string _availableUpdateNotes = string.Empty;
+    [ObservableProperty] private string _updateStatusText = string.Empty;
+    [ObservableProperty] private string _uwpSummaryText = "点击「管理豁免」或「一键全部豁免」配置 UWP 回环权限";
+    [ObservableProperty] private bool _isApplyingUwp;
     [ObservableProperty] private int _mixedPort = 7890;
     [ObservableProperty] private bool _allowLan;
     [ObservableProperty] private bool _ipv6Enabled;
@@ -272,7 +288,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
     public string HomeConnectionsBadge => $"连接 {ActiveConnectionCount}";
-    public string DownloadCoreButtonText => IsDownloadingCore ? "下载中..." : "更新内核";
+    public string DownloadCoreButtonText => IsDownloadingCore
+        ? "下载中..."
+        : (string.Equals(CoreChannel, "alpha", StringComparison.OrdinalIgnoreCase) ? "更新 Alpha" : "更新 Stable");
+    public string UpdateCheckButtonText => IsCheckingUpdate
+        ? "检查中..."
+        : (HasAvailableUpdate ? $"更新 {AvailableUpdateVersion}" : "检查更新");
+    public string UpdateInstallButtonText => IsDownloadingUpdate ? "正在下载..." : $"下载并安装 v{AvailableUpdateVersion}";
     public string PowerShellProxyCommand => WindowsSystemProxy.BuildPowerShellProxyCommand(MixedPort);
     public bool CanUseTunWithoutPrompt => IsServiceInstalled || IsAdminElevated;
     public bool NeedsTunAuthorization => !CanUseTunWithoutPrompt;
@@ -326,6 +348,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnIsServiceOutdatedChanged(bool value) => OnPropertyChanged(nameof(TunAuthBadgeText));
 
     partial void OnIsDownloadingCoreChanged(bool value) => OnPropertyChanged(nameof(DownloadCoreButtonText));
+    partial void OnCoreChannelChanged(string value) => OnPropertyChanged(nameof(DownloadCoreButtonText));
+    partial void OnIsCheckingUpdateChanged(bool value) => OnPropertyChanged(nameof(UpdateCheckButtonText));
+    partial void OnHasAvailableUpdateChanged(bool value) => OnPropertyChanged(nameof(UpdateCheckButtonText));
+    partial void OnAvailableUpdateVersionChanged(string value)
+    {
+        OnPropertyChanged(nameof(UpdateCheckButtonText));
+        OnPropertyChanged(nameof(UpdateInstallButtonText));
+    }
+    partial void OnIsDownloadingUpdateChanged(bool value) => OnPropertyChanged(nameof(UpdateInstallButtonText));
 
     partial void OnMixedPortChanged(int value) => OnPropertyChanged(nameof(PowerShellProxyCommand));
 
@@ -437,6 +468,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isGlobalExitPickerOpen;
     public ObservableCollection<SelectablePickerItem> GlobalExitPickerItems { get; } = [];
 
+    // 9. UWP Loopback Exemption & Running Process Bypass Picker Modals
+    [ObservableProperty] private bool _isUwpModalOpen;
+    [ObservableProperty] private string _uwpSearchQuery = string.Empty;
+    public ObservableCollection<UwpAppItemViewModel> FilteredUwpApps { get; } = [];
+
+    [ObservableProperty] private bool _isProcessPickerModalOpen;
+    [ObservableProperty] private string _processSearchQuery = string.Empty;
+    public ObservableCollection<RunningProcessItemViewModel> RunningProcesses { get; } = [];
+    private readonly List<RunningProcessItemViewModel> _allRunningProcesses = [];
+
     public ProxyProtocol[] AllProtocols { get; } = Enum.GetValues<ProxyProtocol>();
     public ProxyGroupType[] AllGroupTypes { get; } = Enum.GetValues<ProxyGroupType>();
     public RuleKind[] EditableRuleKinds { get; } =
@@ -480,7 +521,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RebuildAllViews(recompile: true);
 
         if (!_isTestMode)
+        {
             _ = ProbeCoreAsync();
+            StartSystemProxyGuardLoop();
+        }
     }
 
     public WorkspaceSnapshot CurrentSnapshotForTest => _ws;
@@ -816,7 +860,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 if (ok)
                 {
                     if (SystemProxyEnabled)
-                        WindowsSystemProxy.SetSystemProxy(true, _ws.Settings.MixedPort);
+                        WindowsSystemProxy.SetSystemProxy(true, _ws.Settings.MixedPort, _ws.Settings.SystemProxyBypass);
                     if (IsTunEnabled)
                         await Task.Run(WindowsSystemProxy.FlushDnsCache);
                     CoreRunningVisualChanged?.Invoke(true, true);
@@ -973,6 +1017,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         IsExistingRulePickerOpen = false;
         IsGlobalExitPickerOpen = false;
         IsConnectionDetailOpen = false;
+        IsUwpModalOpen = false;
+        IsProcessPickerModalOpen = false;
     }
 
     partial void OnImportTextChanged(string value)
@@ -2674,12 +2720,464 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _repo.Save(_ws);
         if (IsCoreRunning)
         {
-            var ok = WindowsSystemProxy.SetSystemProxy(value, _ws.Settings.MixedPort);
+            var ok = WindowsSystemProxy.SetSystemProxy(value, _ws.Settings.MixedPort, _ws.Settings.SystemProxyBypass);
             ShowToast(ok ? (value ? $"系统代理已开启 · 127.0.0.1:{_ws.Settings.MixedPort}" : "系统代理已关闭") : "修改系统代理失败");
         }
         else
         {
             ShowToast(value ? $"系统代理已就绪：点击「发射信号」后自动启用 (:{_ws.Settings.MixedPort})" : "已关闭启动时自动设置系统代理");
+        }
+    }
+
+    partial void OnSystemProxyGuardEnabledChanged(bool value)
+    {
+        if (_isSyncingSettings || _ws is null || _ws.Settings.SystemProxyGuardEnabled == value) return;
+        _ws.Settings.SystemProxyGuardEnabled = value;
+        _repo.Save(_ws);
+        ShowToast(value
+            ? "系统代理守护已开启（防止加速器/其他软件改写系统代理）"
+            : "系统代理守护已关闭");
+    }
+
+    partial void OnUwpSearchQueryChanged(string value) => ApplyUwpFilter();
+
+    partial void OnProcessSearchQueryChanged(string value) => ApplyProcessFilter();
+
+    private void StartSystemProxyGuardLoop()
+    {
+        try { _proxyGuardCts?.Cancel(); } catch { /* ignore */ }
+        _proxyGuardCts?.Dispose();
+        _proxyGuardCts = new CancellationTokenSource();
+        var ct = _proxyGuardCts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                while (!ct.IsCancellationRequested)
+                {
+                    await Task.Delay(5000, ct).ConfigureAwait(false);
+                    if (ct.IsCancellationRequested || Interlocked.CompareExchange(ref _disposed, 0, 0) != 0)
+                        break;
+
+                    if ((IsCoreRunning || _mihomo.IsRunning) &&
+                        SystemProxyEnabled &&
+                        SystemProxyGuardEnabled &&
+                        !IsCoreBusy &&
+                        !_isIntentionalStopOrRestart)
+                    {
+                        int port = _ws.Settings.MixedPort;
+                        string bypass = _ws.Settings.SystemProxyBypass;
+                        if (WindowsSystemProxy.EnsureSystemProxyActive(port, bypass))
+                        {
+                            OnCoreLogReceived($"[GUARD] 检测到系统代理被外部程序清空或修改，已自动恢复至 127.0.0.1:{port}");
+                        }
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Expected on Dispose
+            }
+        }, ct);
+    }
+
+    [RelayCommand]
+    public void ApplyBypassProcesses()
+    {
+        var tokens = (BypassProcessesText ?? string.Empty)
+            .Split([',', ';', '，', '；', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var normalized = MihomoConfigCompiler.NormalizeBypassProcessList(tokens);
+
+        _ws.Settings.BypassProcessNames = normalized;
+        BypassProcessesText = string.Join(", ", normalized);
+        CommitMutation(
+            normalized.Count > 0
+                ? $"已应用 {normalized.Count} 个进程直连白名单（将交由游戏加速器/直连处理）"
+                : "已清空进程直连白名单",
+            pushUndo: false);
+    }
+
+    [RelayCommand]
+    public void AddCommonAccelerators()
+    {
+        string[] presets =
+        [
+            "cs2.exe",
+            "VALORANT-Win64-Shipping.exe",
+            "DeltaForceClient-Win64-Shipping.exe",
+            "TslGame.exe",
+            "NarakaBladepoint.exe",
+            "uu.exe",
+            "uu_launcher.exe",
+            "leigod.exe",
+            "qiyou.exe",
+            "xunyou.exe"
+        ];
+        var current = MihomoConfigCompiler.NormalizeBypassProcessList(
+            (BypassProcessesText ?? string.Empty)
+                .Split([',', ';', '，', '；', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        var merged = MihomoConfigCompiler.NormalizeBypassProcessList(current.Concat(presets));
+        _ws.Settings.BypassProcessNames = merged;
+        BypassProcessesText = string.Join(", ", merged);
+        CommitMutation($"已添加常见游戏与加速器进程直连白名单（共 {merged.Count} 项）", pushUndo: false);
+    }
+
+    [RelayCommand]
+    public void OpenProcessPickerModal()
+    {
+        CloseAllModals();
+        RefreshRunningProcesses();
+        IsProcessPickerModalOpen = true;
+    }
+
+    [RelayCommand]
+    public void RefreshRunningProcesses()
+    {
+        var bypassSet = new HashSet<string>(
+            MihomoConfigCompiler.NormalizeBypassProcessList(_ws.Settings.BypassProcessNames),
+            StringComparer.OrdinalIgnoreCase);
+
+        var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var proc in Process.GetProcesses())
+            {
+                try
+                {
+                    var pname = proc.ProcessName;
+                    if (string.IsNullOrWhiteSpace(pname) ||
+                        pname.Equals("Idle", StringComparison.OrdinalIgnoreCase) ||
+                        pname.Equals("System", StringComparison.OrdinalIgnoreCase) ||
+                        pname.Equals("svchost", StringComparison.OrdinalIgnoreCase) ||
+                        pname.Equals("AsyaWave", StringComparison.OrdinalIgnoreCase) ||
+                        pname.Equals("mihomo", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+                    names.Add(pname.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? pname : $"{pname}.exe");
+                }
+                catch { /* ignore restricted process */ }
+                finally { proc.Dispose(); }
+            }
+        }
+        catch { /* ignore */ }
+
+        _allRunningProcesses.Clear();
+        foreach (var name in names)
+        {
+            _allRunningProcesses.Add(new RunningProcessItemViewModel
+            {
+                ProcessName = name,
+                IsBypassed = bypassSet.Contains(name)
+            });
+        }
+        ApplyProcessFilter();
+    }
+
+    private void ApplyProcessFilter()
+    {
+        var q = (ProcessSearchQuery ?? string.Empty).Trim();
+        RunningProcesses.Clear();
+        IEnumerable<RunningProcessItemViewModel> src = _allRunningProcesses;
+        if (!string.IsNullOrEmpty(q))
+            src = src.Where(p => p.ProcessName.Contains(q, StringComparison.OrdinalIgnoreCase));
+
+        foreach (var item in src.OrderByDescending(x => x.IsBypassed).ThenBy(x => x.ProcessName, StringComparer.OrdinalIgnoreCase))
+            RunningProcesses.Add(item);
+    }
+
+    [RelayCommand]
+    public void ToggleRunningProcessBypass(RunningProcessItemViewModel? item)
+    {
+        if (item is null) return;
+        var list = MihomoConfigCompiler.NormalizeBypassProcessList(_ws.Settings.BypassProcessNames);
+        if (list.Any(x => string.Equals(x, item.ProcessName, StringComparison.OrdinalIgnoreCase)))
+        {
+            list.RemoveAll(x => string.Equals(x, item.ProcessName, StringComparison.OrdinalIgnoreCase));
+            item.IsBypassed = false;
+        }
+        else
+        {
+            list.Add(item.ProcessName);
+            item.IsBypassed = true;
+        }
+
+        _ws.Settings.BypassProcessNames = list;
+        BypassProcessesText = string.Join(", ", list);
+        CommitMutation(
+            item.IsBypassed ? $"已加入进程直连白名单：{item.ProcessName}" : $"已移出进程直连白名单：{item.ProcessName}",
+            pushUndo: false);
+    }
+
+    [RelayCommand]
+    public async Task OpenUwpModalAsync()
+    {
+        CloseAllModals();
+        IsUwpModalOpen = true;
+        await RefreshUwpAppsAsync();
+    }
+
+    [RelayCommand]
+    public async Task RefreshUwpAppsAsync()
+    {
+        var apps = await Task.Run(UwpLoopbackHelper.EnumerateAppContainers);
+        _allUwpApps.Clear();
+        foreach (var app in apps)
+        {
+            _allUwpApps.Add(new UwpAppItemViewModel
+            {
+                Sid = app.Sid,
+                PackageFamilyName = app.PackageFamilyName,
+                DisplayName = app.DisplayName,
+                IsExempt = app.IsExempt
+            });
+        }
+
+        int exemptCount = _allUwpApps.Count(a => a.IsExempt);
+        UwpSummaryText = _allUwpApps.Count > 0
+            ? $"已发现 {_allUwpApps.Count} 个 UWP 容器 · 当前已豁免 {exemptCount} 个"
+            : "未扫描到可豁免的 UWP 容器";
+        ApplyUwpFilter();
+    }
+
+    private void ApplyUwpFilter()
+    {
+        var q = (UwpSearchQuery ?? string.Empty).Trim();
+        FilteredUwpApps.Clear();
+        IEnumerable<UwpAppItemViewModel> src = _allUwpApps;
+        if (!string.IsNullOrEmpty(q))
+        {
+            src = src.Where(a =>
+                a.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                a.PackageFamilyName.Contains(q, StringComparison.OrdinalIgnoreCase));
+        }
+
+        foreach (var item in src)
+            FilteredUwpApps.Add(item);
+    }
+
+    [RelayCommand]
+    public void SelectAllUwp()
+    {
+        foreach (var app in FilteredUwpApps)
+            app.IsExempt = true;
+    }
+
+    [RelayCommand]
+    public void ClearAllUwp()
+    {
+        foreach (var app in FilteredUwpApps)
+            app.IsExempt = false;
+    }
+
+    [RelayCommand]
+    public async Task SaveUwpExemptionsAsync()
+    {
+        var selectedSids = _allUwpApps
+            .Where(a => a.IsExempt)
+            .Select(a => a.Sid)
+            .ToList();
+        await ApplyUwpSidsInternalAsync(selectedSids);
+    }
+
+    [RelayCommand]
+    public async Task ExemptAllUwpAsync()
+    {
+        if (_allUwpApps.Count == 0)
+            await RefreshUwpAppsAsync();
+
+        foreach (var app in _allUwpApps)
+            app.IsExempt = true;
+
+        var allSids = _allUwpApps.Select(a => a.Sid).ToList();
+        await ApplyUwpSidsInternalAsync(allSids);
+    }
+
+    private async Task ApplyUwpSidsInternalAsync(IReadOnlyList<string> sids)
+    {
+        if (IsApplyingUwp) return;
+        IsApplyingUwp = true;
+        try
+        {
+            bool ok = false;
+            string msg = string.Empty;
+
+            if (IsServiceInstalled || await _mihomo.IsCoreServiceAvailableAsync())
+            {
+                var resp = await _mihomo.ApplyUwpExemptionsViaServiceAsync(sids);
+                if (resp is { Ok: true })
+                {
+                    ok = true;
+                    msg = resp.Message;
+                }
+            }
+
+            if (!ok && IsAdminElevated)
+            {
+                (ok, msg) = await Task.Run(() => UwpLoopbackHelper.ApplyExemptSids(sids));
+            }
+
+            if (!ok)
+            {
+                (ok, msg) = await WindowsSystemProxy.ApplyUwpExemptionsElevatedAsync(sids);
+            }
+
+            if (ok)
+                UwpSummaryText = $"已发现 {_allUwpApps.Count} 个 UWP 容器 · 当前已豁免 {sids.Count} 个";
+
+            ShowToast(msg);
+        }
+        finally
+        {
+            IsApplyingUwp = false;
+        }
+    }
+
+    [RelayCommand]
+    public async Task SetCoreChannelAsync(string channel)
+    {
+        if (IsDownloadingCore || IsCoreBusy) return;
+        var normalized = (channel ?? "bundled").Trim().ToLowerInvariant();
+        if (normalized is not ("bundled" or "stable" or "alpha"))
+            normalized = "bundled";
+
+        if (normalized == "bundled")
+        {
+            _ws.Settings.CoreChannel = "bundled";
+            _ws.Settings.MihomoBinaryPath = string.Empty;
+            CoreChannel = "bundled";
+            _repo.Save(_ws);
+            await SyncSelectedCoreWithServiceAndRestartAsync("已切换为随包内置 Mihomo 内核");
+            return;
+        }
+
+        var targetPath = normalized == "alpha" ? _mihomo.AlphaCoreBinaryPath : _mihomo.StableCoreBinaryPath;
+        if (!File.Exists(targetPath))
+        {
+            await DownloadCoreForChannelAsync(normalized);
+            return;
+        }
+
+        _ws.Settings.CoreChannel = normalized;
+        _ws.Settings.MihomoBinaryPath = targetPath;
+        CoreChannel = normalized;
+        _repo.Save(_ws);
+        await SyncSelectedCoreWithServiceAndRestartAsync($"已切换为 Mihomo {normalized.ToUpperInvariant()} 内核");
+    }
+
+    private async Task SyncSelectedCoreWithServiceAndRestartAsync(string toastPrefix)
+    {
+        var ver = await _mihomo.ProbeMihomoVersionAsync(_ws.Settings);
+        MihomoVersionText = ver == "MISSING" ? "未找到内核" : ver;
+
+        if (IsServiceInstalled)
+        {
+            var bin = _mihomo.ResolveMihomoBinaryPath(_ws.Settings);
+            if (!string.IsNullOrWhiteSpace(bin) && File.Exists(bin))
+            {
+                var (svcOk, svcMsg) = await WindowsSystemProxy.InstallCoreServiceAsync(bin);
+                if (!svcOk)
+                    ShowToast($"{toastPrefix}，但同步服务内核失败：{svcMsg}", "warn");
+            }
+        }
+
+        if (IsCoreRunning || _mihomo.IsRunning)
+            await RestartCoreWithFeedbackAsync($"{toastPrefix} ({MihomoVersionText})");
+        else
+            ShowToast($"{toastPrefix} ({MihomoVersionText})");
+    }
+
+    [RelayCommand]
+    public void SetUpdateChannel(string channel)
+    {
+        var normalized = string.Equals(channel?.Trim(), "preview", StringComparison.OrdinalIgnoreCase)
+            ? "preview"
+            : "release";
+        if (string.Equals(_ws.Settings.UpdateChannel, normalized, StringComparison.OrdinalIgnoreCase))
+            return;
+        _ws.Settings.UpdateChannel = normalized;
+        UpdateChannel = normalized;
+        HasAvailableUpdate = false;
+        _latestReleaseInfo = null;
+        UpdateStatusText = string.Empty;
+        _repo.Save(_ws);
+        ShowToast(normalized == "preview" ? "应用更新通道已切换为 Preview 预览版" : "应用更新通道已切换为正式版");
+    }
+
+    [RelayCommand]
+    public async Task CheckForUpdateAsync()
+    {
+        if (IsCheckingUpdate || IsDownloadingUpdate) return;
+        IsCheckingUpdate = true;
+        UpdateStatusText = "正在检查 GitHub Releases...";
+        try
+        {
+            var currentVer = AppVersionText.TrimStart('v', 'V');
+            var (ok, latest, hasUpdate, msg) = await _mihomo.CheckForAppUpdateAsync(currentVer, UpdateChannel);
+            UpdateStatusText = msg;
+            if (!ok)
+            {
+                ShowToast(msg, "warn");
+                return;
+            }
+
+            if (hasUpdate && latest is not null)
+            {
+                _latestReleaseInfo = latest;
+                AvailableUpdateVersion = latest.Version;
+                AvailableUpdateNotes = string.IsNullOrWhiteSpace(latest.BodySummary)
+                    ? $"发布标签：{latest.TagName}"
+                    : latest.BodySummary;
+                HasAvailableUpdate = true;
+                ShowToast($"发现新版本 v{latest.Version}，可点击一键更新");
+            }
+            else
+            {
+                _latestReleaseInfo = null;
+                AvailableUpdateVersion = string.Empty;
+                AvailableUpdateNotes = string.Empty;
+                HasAvailableUpdate = false;
+                ShowToast(msg);
+            }
+        }
+        finally
+        {
+            IsCheckingUpdate = false;
+        }
+    }
+
+    [RelayCommand]
+    public async Task DownloadAndInstallUpdateAsync()
+    {
+        if (IsDownloadingUpdate || _latestReleaseInfo is null) return;
+        IsDownloadingUpdate = true;
+        try
+        {
+            var progress = new Progress<string>(msg =>
+            {
+                UpdateStatusText = msg;
+                OnCoreLogReceived($"[UPDATE] {msg}");
+            });
+
+            var (ok, installerOrErr) = await _mihomo.DownloadAppInstallerAsync(_latestReleaseInfo, progress);
+            if (!ok)
+            {
+                UpdateStatusText = installerOrErr;
+                ShowToast(installerOrErr, "error");
+                return;
+            }
+
+            UpdateStatusText = "安装包校验通过，正在启动安装向导...";
+            ShowToast("正在启动新版安装程序...");
+            if (WindowsSystemProxy.LaunchInstaller(installerOrErr))
+                ExplicitExitRequested?.Invoke();
+            else
+                ShowToast($"已下载至：{installerOrErr}，请手动运行安装", "warn");
+        }
+        finally
+        {
+            IsDownloadingUpdate = false;
         }
     }
 
@@ -2773,7 +3271,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    public async Task DownloadOfficialCoreAsync()
+    public Task DownloadOfficialCoreAsync()
+    {
+        var dlChannel = string.Equals(CoreChannel, "alpha", StringComparison.OrdinalIgnoreCase)
+            ? "alpha"
+            : "stable";
+        return DownloadCoreForChannelAsync(dlChannel);
+    }
+
+    private async Task DownloadCoreForChannelAsync(string channel)
     {
         if (IsDownloadingCore || IsCoreBusy) return;
         IsDownloadingCore = true;
@@ -2801,18 +3307,29 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 ShowToast(msg);
             });
 
-            var (ok, pathOrError) = await _mihomo.DownloadOfficialMihomoAsync(progress);
+            var (ok, pathOrError) = await _mihomo.DownloadMihomoCoreAsync(channel, progress);
             if (!ok)
             {
                 ShowToast(pathOrError);
                 return;
             }
 
+            _ws.Settings.CoreChannel = channel;
             _ws.Settings.MihomoBinaryPath = pathOrError;
+            CoreChannel = channel;
             _repo.Save(_ws);
+
             var ver = await _mihomo.ProbeMihomoVersionAsync(_ws.Settings);
             MihomoVersionText = ver == "MISSING" ? "未找到内核" : ver;
-            ShowToast($"Mihomo 内核已更新 ({MihomoVersionText})");
+
+            if (IsServiceInstalled)
+            {
+                var (svcOk, svcMsg) = await WindowsSystemProxy.InstallCoreServiceAsync(pathOrError);
+                if (!svcOk)
+                    ShowToast($"内核已下载，但服务同步失败：{svcMsg}", "warn");
+            }
+
+            ShowToast($"Mihomo ({channel.ToUpperInvariant()}) 内核已就绪：{MihomoVersionText}");
 
             if (wasRunning)
                 await ToggleTransmitAsync();
@@ -2852,7 +3369,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     int actualPort = _ws.Settings.MixedPort;
                     MixedPort = actualPort;
                     if (SystemProxyEnabled)
-                        WindowsSystemProxy.SetSystemProxy(true, actualPort);
+                        WindowsSystemProxy.SetSystemProxy(true, actualPort, _ws.Settings.SystemProxyBypass);
                     TxButtonText = $"停止代理 · {actualPort}";
                     ShowToast(actualPort != port ? msg : $"本地混合端口已切换为 {actualPort}");
                 }
@@ -3208,7 +3725,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 TxButtonText = $"停止代理 · {newMixedPort}";
                 if (SystemProxyEnabled)
-                    WindowsSystemProxy.SetSystemProxy(true, newMixedPort);
+                    WindowsSystemProxy.SetSystemProxy(true, newMixedPort, _ws.Settings.SystemProxyBypass);
             }
         });
     }
@@ -3699,6 +4216,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ActiveMode = _ws.Settings.Mode;
             IsGlobalMode = string.Equals(ActiveMode, "global", StringComparison.OrdinalIgnoreCase);
             SystemProxyEnabled = _ws.Settings.SystemProxyEnabled;
+            SystemProxyGuardEnabled = _ws.Settings.SystemProxyGuardEnabled;
+            BypassProcessesText = string.Join(", ", MihomoConfigCompiler.NormalizeBypassProcessList(_ws.Settings.BypassProcessNames));
+            CoreChannel = string.IsNullOrWhiteSpace(_ws.Settings.CoreChannel) ? "bundled" : _ws.Settings.CoreChannel;
+            UpdateChannel = string.IsNullOrWhiteSpace(_ws.Settings.UpdateChannel) ? "release" : _ws.Settings.UpdateChannel;
             MixedPort = _ws.Settings.MixedPort;
             AllowLan = _ws.Settings.AllowLan;
             Ipv6Enabled = _ws.Settings.Ipv6;
@@ -4177,6 +4698,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _toastCts?.Dispose();
             _toastCts = null;
         }
+
+        try { _proxyGuardCts?.Cancel(); } catch { /* ignore */ }
+        _proxyGuardCts?.Dispose();
+        _proxyGuardCts = null;
 
         lock (_testStateLock)
         {

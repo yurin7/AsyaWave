@@ -8,7 +8,7 @@ public static class CoreServiceProtocol
     public const string ServiceDisplayName = "AsyaWave TUN Core Service";
     public const string ServiceDescription = "Manages the elevated Mihomo TUN core for AsyaWave without repeated UAC prompts.";
     public const string PipeName = "AsyaWave.CoreService.v1";
-    public const string ProtocolVersion = "1.1";
+    public const string ProtocolVersion = "1.2";
 }
 
 public sealed class CoreServiceRequest
@@ -27,6 +27,9 @@ public sealed class CoreServiceRequest
 
     [JsonPropertyName("sinceSeq")]
     public long SinceSeq { get; set; }
+
+    [JsonPropertyName("sids")]
+    public List<string>? Sids { get; set; }
 }
 
 public sealed class CoreServiceLogEntry
