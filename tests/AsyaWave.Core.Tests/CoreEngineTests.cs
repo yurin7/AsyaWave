@@ -185,16 +185,33 @@ public class CoreEngineTests
     {
         float rotLon = 0f;
         float rotLat = 0f;
-        var before = ArcticGlobeControl.ProjectPointForTest(0, 90, rotLon, rotLat);
+        var before = ArcticGlobeControl.ProjectPointForTest(0, 0, rotLon, rotLat);
         Assert.True(before.Z > 0.9f);
 
         var (dLon, dLat) = ArcticGlobeControl.ComputeMouseDragRotationDelta(dx: +40, dy: +30);
-        var afterRight = ArcticGlobeControl.ProjectPointForTest(0, 90, rotLon + dLon, rotLat);
-        var afterDown = ArcticGlobeControl.ProjectPointForTest(0, 90, rotLon, rotLat + dLat);
+        var afterRight = ArcticGlobeControl.ProjectPointForTest(0, 0, rotLon + dLon, rotLat);
+        var afterDown = ArcticGlobeControl.ProjectPointForTest(0, 0, rotLon, rotLat + dLat);
 
         Assert.True(afterRight.X > before.X);
         Assert.True(afterDown.Y > before.Y);
         Assert.InRange(ArcticGlobeControl.NormalizeAngleDelta(MathF.PI * 3.5f), -MathF.PI, MathF.PI);
+    }
+
+    [Fact]
+    public void ArcticGlobe_EastAsiaRelativePositions_TokyoIsTopRightOfHongKongAndSingaporeIsBottomLeft()
+    {
+        float rotLon = -(float)(126.9 * Math.PI / 180.0);
+        float rotLat = 0.40f;
+
+        var hk = ArcticGlobeControl.ProjectPointForTest(22.31, 114.17, rotLon, rotLat);
+        var tokyo = ArcticGlobeControl.ProjectPointForTest(35.68, 139.65, rotLon, rotLat);
+        var sg = ArcticGlobeControl.ProjectPointForTest(1.35, 103.82, rotLon, rotLat);
+
+        Assert.True(hk.Z > 0f && tokyo.Z > 0f && sg.Z > 0f);
+        Assert.True(tokyo.X > hk.X, $"Expected Tokyo East/Right of HK: tokyo.X={tokyo.X}, hk.X={hk.X}");
+        Assert.True(tokyo.Y < hk.Y, $"Expected Tokyo North/Up of HK: tokyo.Y={tokyo.Y}, hk.Y={hk.Y}");
+        Assert.True(sg.X < hk.X, $"Expected Singapore West/Left of HK: sg.X={sg.X}, hk.X={hk.X}");
+        Assert.True(sg.Y > hk.Y, $"Expected Singapore South/Down of HK: sg.Y={sg.Y}, hk.Y={hk.Y}");
     }
 
     [Fact]
@@ -1877,6 +1894,51 @@ public class CoreEngineTests
         Assert.True(tailIdx >= 0);
         var tailSection = compiled.Yaml[tailIdx..Math.Min(compiled.Yaml.Length, tailIdx + 400)];
         Assert.DoesNotContain("smux:", tailSection);
+    }
+
+    [Fact]
+    public void OnlinePresetModal_SeparatesBuiltInSourcesPreservesCrossTabSelectionsAndSupportsCustomUrl()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"asyawave_online_preset_{Guid.NewGuid():N}");
+        try
+        {
+            Assert.True(AsyaWave.Core.Presets.RulePresetCatalog.OnlinePresets.Count(p => p.SourceGroup == "MetaCubeX .MRS") >= 35);
+            Assert.Equal(14, AsyaWave.Core.Presets.RulePresetCatalog.OnlinePresets.Count(p => p.SourceGroup == "Loyalsoldier"));
+            Assert.True(AsyaWave.Core.Presets.RulePresetCatalog.OnlinePresets.Count(p => p.SourceGroup == "ACL4SSR") >= 30);
+
+            using var vm = new MainViewModel(tempDir);
+            vm.OpenOnlinePresetModal();
+
+            Assert.Equal("MetaCubeX .MRS", vm.OnlinePresetFilter);
+            Assert.NotNull(vm.SelectedOnlinePresetTarget);
+            Assert.NotEmpty(vm.OnlinePresetItems);
+            Assert.All(vm.OnlinePresetItems, item => Assert.Equal("MetaCubeX .MRS", item.Section));
+
+            var netflixMeta = vm.OnlinePresetItems.First(p => p.Id == "rs-meta-netflix" && !p.AlreadyAdded);
+            netflixMeta.IsSelected = true;
+
+            vm.SetOnlinePresetFilter("Loyalsoldier");
+            Assert.All(vm.OnlinePresetItems, item => Assert.Equal("Loyalsoldier", item.Section));
+            var icloud = vm.OnlinePresetItems.First(p => p.Id == "rs-loyal-icloud");
+            icloud.IsSelected = true;
+
+            vm.SetOnlinePresetFilter("ACL4SSR");
+            Assert.All(vm.OnlinePresetItems, item => Assert.Equal("ACL4SSR", item.Section));
+            vm.OnlinePresetSearchQuery = "Steam";
+            Assert.NotEmpty(vm.OnlinePresetItems);
+            Assert.Contains(vm.OnlinePresetItems, p => p.Id == "rs-acl-steam");
+            vm.OnlinePresetSearchQuery = string.Empty;
+
+            vm.SetOnlinePresetFilter("MetaCubeX .MRS");
+            Assert.True(vm.OnlinePresetItems.First(p => p.Id == "rs-meta-netflix").IsSelected);
+
+            vm.OnlineCustomUrl = "https://example.com/custom-games.list";
+            Assert.Contains("自定义", vm.OnlineImportSelectionSummary);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
+        }
     }
 
     private sealed class BlockingSingleThreadSyncContext : SynchronizationContext, IDisposable

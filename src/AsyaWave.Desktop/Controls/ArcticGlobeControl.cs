@@ -51,9 +51,9 @@ public sealed class ArcticGlobeControl : Control
     private bool _isConnected;
     private bool _isActiveView = true;
 
-    // 3D orientation + natural drag inertia
-    private float _rotLon = -1.65f;
-    private float _targetRotLon = -1.65f;
+    // 3D orientation + natural drag inertia (start facing East Asia ~115°E)
+    private float _rotLon = -2.0f;
+    private float _targetRotLon = -2.0f;
     private float _rotLat = 0.42f;
     private float _targetRotLat = 0.42f;
     private float _velLon;
@@ -157,7 +157,7 @@ public sealed class ArcticGlobeControl : Control
             sumLat += h.Lat;
         }
         double meanLonRad = Math.Atan2(sumSin, sumCos);
-        float desiredLon = (float)(-meanLonRad + Math.PI * 0.5);
+        float desiredLon = (float)(-meanLonRad);
         _targetRotLon = _rotLon + NormalizeAngleDelta(desiredLon - _rotLon);
 
         float meanLatRad = (float)((sumLat / focusPins.Count) * Math.PI / 180.0);
@@ -178,7 +178,7 @@ public sealed class ArcticGlobeControl : Control
     /// moves IN THE EXACT SAME DIRECTION as the mouse pointer on both X and Y axes.
     /// </summary>
     public static (float DeltaRotLon, float DeltaRotLat) ComputeMouseDragRotationDelta(double dx, double dy) =>
-        ((float)(-dx * 0.0068), (float)(dy * 0.0052));
+        ((float)(dx * 0.0068), (float)(dy * 0.0052));
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
@@ -245,7 +245,7 @@ public sealed class ArcticGlobeControl : Control
             if (_autoRotatePauseSec > 0f)
                 _autoRotatePauseSec = MathF.Max(0f, _autoRotatePauseSec - 0.016f);
             else
-                _targetRotLon -= _isConnected ? 0.0012f : 0.00055f;
+                _targetRotLon += _isConnected ? 0.0012f : 0.00055f;
         }
 
         _rotLon += (_targetRotLon - _rotLon) * (_dragging ? 0.28f : 0.10f);
@@ -300,12 +300,13 @@ public sealed class ArcticGlobeControl : Control
 
     private static Vec3 LatLonTo3D(double latDeg, double lonDeg, float radius = 1f)
     {
+        // Standard right-handed geographic sphere: +X = East, +Y = North, +Z = Prime Meridian front
         double lat = latDeg * Math.PI / 180.0;
         double lon = lonDeg * Math.PI / 180.0;
         return new Vec3(
-            (float)(radius * Math.Cos(lat) * Math.Cos(lon)),
+            (float)(radius * Math.Cos(lat) * Math.Sin(lon)),
             (float)(radius * Math.Sin(lat)),
-            (float)(radius * Math.Cos(lat) * Math.Sin(lon)));
+            (float)(radius * Math.Cos(lat) * Math.Cos(lon)));
     }
 
     public static (float X, float Y, float Z) ProjectPointForTest(double latDeg, double lonDeg, float rotLon, float rotLat) =>
@@ -314,8 +315,8 @@ public sealed class ArcticGlobeControl : Control
     private static (float X, float Y, float Z) Project3D(Vec3 p, float rotLon, float rotLat, float cx, float cy, float R)
     {
         float cy1 = MathF.Cos(rotLon), sy1 = MathF.Sin(rotLon);
-        float x1 = p.X * cy1 - p.Z * sy1;
-        float z1 = p.X * sy1 + p.Z * cy1;
+        float x1 = p.X * cy1 + p.Z * sy1;
+        float z1 = -p.X * sy1 + p.Z * cy1;
         float cx1 = MathF.Cos(rotLat), sx1 = MathF.Sin(rotLat);
         float y2 = p.Y * cx1 - z1 * sx1;
         float z2 = p.Y * sx1 + z1 * cx1;

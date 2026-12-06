@@ -1211,16 +1211,18 @@ public sealed class MihomoService : IDisposable
             if (IsPortAvailable(p, checkAnyAddress)) return p;
         }
 
-        // Ephemeral OS-assigned fallback if contiguous scan range was completely occupied
-        for (int attempt = 0; attempt < 10; attempt++)
+        // Ephemeral OS-assigned fallback via UDP first (avoids Windows Hyper-V/WinNAT UDP-only exclusion ranges)
+        for (int attempt = 0; attempt < 12; attempt++)
         {
             try
             {
                 var addr = checkAnyAddress ? IPAddress.Any : IPAddress.Loopback;
-                using var probe = new TcpListener(addr, 0);
-                probe.Start();
-                int candidate = ((IPEndPoint)probe.LocalEndpoint).Port;
-                probe.Stop();
+                int candidate;
+                using (var udpProbe = new UdpClient(new IPEndPoint(addr, 0)))
+                {
+                    candidate = ((IPEndPoint)udpProbe.Client.LocalEndPoint!).Port;
+                    udpProbe.Close();
+                }
 
                 if (candidate >= 1024 &&
                     (!excludePort.HasValue || candidate != excludePort.Value) &&
@@ -1232,6 +1234,16 @@ public sealed class MihomoService : IDisposable
             catch
             {
                 // Ignore and retry
+            }
+        }
+
+        // Deterministic safe fallback outside Windows dynamic ephemeral/WinNAT exclusion range (49152-65535)
+        foreach (int basePort in new[] { 17890, 27890, 37890 })
+        {
+            for (int p = basePort; p <= basePort + 50; p++)
+            {
+                if (p == start || (excludePort.HasValue && p == excludePort.Value)) continue;
+                if (IsPortAvailable(p, checkAnyAddress)) return p;
             }
         }
 

@@ -495,10 +495,50 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     // 6. Online RuleSet Preset Importer Modal (MetaCubeX .mrs / Loyalsoldier / ACL4SSR + Custom URL)
     [ObservableProperty] private bool _isOnlinePresetModalOpen;
-    [ObservableProperty] private string _onlinePresetFilter = "ALL";
+    [ObservableProperty] private string _onlinePresetFilter = "MetaCubeX .MRS";
+    [ObservableProperty] private string _onlinePresetSearchQuery = string.Empty;
     [ObservableProperty] private string _onlineCustomUrl = string.Empty;
+    [ObservableProperty] private string _onlineCustomName = string.Empty;
+    [ObservableProperty] private string _onlineCustomBehavior = "AUTO";
     [ObservableProperty] private string _onlinePresetTargetId = "";
+    [ObservableProperty] private RuleTargetRailItem? _selectedOnlinePresetTarget;
+    private readonly HashSet<string> _selectedOnlinePresetIds = new(StringComparer.OrdinalIgnoreCase);
+    public IReadOnlyList<string> OnlineCustomBehaviorOptions { get; } = ["AUTO", "DOMAIN", "IPCIDR", "CLASSICAL"];
     public ObservableCollection<SelectablePickerItem> OnlinePresetItems { get; } = [];
+    public string OnlineMetaTabLabel => $"MetaCubeX .MRS ({RulePresetCatalog.OnlinePresets.Count(p => p.SourceGroup == "MetaCubeX .MRS")})";
+    public string OnlineLoyalTabLabel => $"Loyalsoldier ({RulePresetCatalog.OnlinePresets.Count(p => p.SourceGroup == "Loyalsoldier")})";
+    public string OnlineAclTabLabel => $"ACL4SSR ({RulePresetCatalog.OnlinePresets.Count(p => p.SourceGroup == "ACL4SSR")})";
+    public string OnlinePresetSourceDescription => OnlinePresetFilter switch
+    {
+        "Loyalsoldier" => "Loyalsoldier/clash-rules · 官方 release 分支全量 14 项经典黑白名单与 IP 网段（YAML）",
+        "ACL4SSR" => "ACL4SSR/ACL4SSR · 按应用与流媒体细分的 .list 规则集（国内外站点 / AI / 游戏 / 流媒体）",
+        _ => "MetaCubeX/meta-rules-dat · Mihomo 原生 .mrs 二进制规则集（GeoSite 域名 + GeoIP 网段，解析最快最省内存）"
+    };
+    public string OnlineImportSelectionSummary
+    {
+        get
+        {
+            var hasCustom = !string.IsNullOrWhiteSpace(OnlineCustomUrl);
+            if (_selectedOnlinePresetIds.Count > 0 && hasCustom)
+                return $"已勾选 {_selectedOnlinePresetIds.Count} 个内置规则集 · 已填写自定义第三方 URL";
+            if (_selectedOnlinePresetIds.Count > 0)
+                return $"已跨源勾选 {_selectedOnlinePresetIds.Count} 个内置规则集（支持多标签页累计选择）";
+            if (hasCustom)
+                return "已填写自定义第三方规则集 URL，导入后将自动拉取缓存";
+            return "请在上方分类勾选内置规则集，或在下方添加第三方规则集 URL";
+        }
+    }
+
+    partial void OnOnlinePresetFilterChanged(string value) => OnPropertyChanged(nameof(OnlinePresetSourceDescription));
+    partial void OnOnlinePresetSearchQueryChanged(string value) => RebuildOnlinePresetList();
+    partial void OnOnlineCustomUrlChanged(string value) => OnPropertyChanged(nameof(OnlineImportSelectionSummary));
+    partial void OnSelectedOnlinePresetTargetChanged(RuleTargetRailItem? value)
+    {
+        if (value is not null && !string.Equals(OnlinePresetTargetId, value.Id, StringComparison.OrdinalIgnoreCase))
+            OnlinePresetTargetId = value.Id;
+    }
+
+    private void NotifyOnlinePresetSelectionSummary() => OnPropertyChanged(nameof(OnlineImportSelectionSummary));
 
     // 7. GEO Categorized Importer Modal (GEOSITE / GEOIP)
     [ObservableProperty] private bool _isGeoModalOpen;
@@ -2631,56 +2671,112 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void OpenOnlinePresetModal()
     {
         RefreshRuleFormTargets();
-        OnlinePresetTargetId = _ws.Settings.DefaultGroupId;
+        _selectedOnlinePresetIds.Clear();
+        OnlinePresetSearchQuery = string.Empty;
         OnlineCustomUrl = string.Empty;
-        OnlinePresetFilter = "ALL";
+        OnlineCustomName = string.Empty;
+        OnlineCustomBehavior = "AUTO";
+        OnlinePresetFilter = "MetaCubeX .MRS";
+        OnlinePresetTargetId = _ws.Settings.DefaultGroupId;
+        SelectedOnlinePresetTarget = RuleFormTargets.FirstOrDefault(t => string.Equals(t.Id, OnlinePresetTargetId, StringComparison.OrdinalIgnoreCase))
+            ?? RuleFormTargets.FirstOrDefault();
+        if (SelectedOnlinePresetTarget is not null)
+            OnlinePresetTargetId = SelectedOnlinePresetTarget.Id;
         RebuildOnlinePresetList();
+        NotifyOnlinePresetSelectionSummary();
         IsOnlinePresetModalOpen = true;
     }
 
     [RelayCommand]
     public void SetOnlinePresetFilter(string source)
     {
-        OnlinePresetFilter = source;
+        SyncVisibleOnlinePresetSelections();
+        OnlinePresetFilter = string.IsNullOrWhiteSpace(source) ? "MetaCubeX .MRS" : source;
         RebuildOnlinePresetList();
+        NotifyOnlinePresetSelectionSummary();
+    }
+
+    private void SyncVisibleOnlinePresetSelections()
+    {
+        foreach (var item in OnlinePresetItems)
+        {
+            if (item.AlreadyAdded) continue;
+            if (item.IsSelected)
+                _selectedOnlinePresetIds.Add(item.Id);
+            else
+                _selectedOnlinePresetIds.Remove(item.Id);
+        }
     }
 
     private void RebuildOnlinePresetList()
     {
+        SyncVisibleOnlinePresetSelections();
         var existingIds = new HashSet<string>(_ws.RuleSets.Select(r => r.Id), StringComparer.OrdinalIgnoreCase);
+        var q = (OnlinePresetSearchQuery ?? string.Empty).Trim();
+
         OnlinePresetItems.Clear();
         foreach (var p in RulePresetCatalog.OnlinePresets)
         {
             if (OnlinePresetFilter != "ALL" && !string.Equals(p.SourceGroup, OnlinePresetFilter, StringComparison.OrdinalIgnoreCase))
                 continue;
-            OnlinePresetItems.Add(new SelectablePickerItem
+            if (!string.IsNullOrEmpty(q) &&
+                !p.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                !p.Name.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                !p.Description.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                !p.SourceGroup.Contains(q, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            bool alreadyAdded = existingIds.Contains(p.Id);
+            var item = new SelectablePickerItem
             {
                 Id = p.Id,
                 Title = p.DisplayName,
-                Subtitle = $"{p.SourceGroup} · {p.Description}",
-                Badge = p.Format.ToString().ToUpperInvariant(),
+                Subtitle = p.Description,
+                Badge = $"{p.Behavior.ToString().ToUpperInvariant()} · {p.Format.ToString().ToUpperInvariant()}",
                 Section = p.SourceGroup,
-                AlreadyAdded = existingIds.Contains(p.Id)
-            });
+                AlreadyAdded = alreadyAdded,
+                IsSelected = !alreadyAdded && _selectedOnlinePresetIds.Contains(p.Id)
+            };
+            item.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(SelectablePickerItem.IsSelected) && !item.AlreadyAdded)
+                {
+                    if (item.IsSelected)
+                        _selectedOnlinePresetIds.Add(item.Id);
+                    else
+                        _selectedOnlinePresetIds.Remove(item.Id);
+                    NotifyOnlinePresetSelectionSummary();
+                }
+            };
+            OnlinePresetItems.Add(item);
         }
     }
 
     [RelayCommand]
     public async Task ConfirmOnlinePresetsAsync()
     {
-        var chosen = OnlinePresetItems.Where(i => i.IsSelected && !i.AlreadyAdded).ToList();
+        SyncVisibleOnlinePresetSelections();
+        var existingIds = new HashSet<string>(_ws.RuleSets.Select(r => r.Id), StringComparer.OrdinalIgnoreCase);
+        var chosenIds = _selectedOnlinePresetIds
+            .Where(id => !existingIds.Contains(id))
+            .ToList();
         var customUrl = OnlineCustomUrl.Trim();
+        var customName = OnlineCustomName.Trim();
+        var customBehaviorKey = OnlineCustomBehavior;
+        var fallbackTarget = SelectedOnlinePresetTarget?.Id
+            ?? (string.IsNullOrWhiteSpace(OnlinePresetTargetId) ? _ws.Settings.DefaultGroupId : OnlinePresetTargetId);
         IsOnlinePresetModalOpen = false;
 
-        if (chosen.Count == 0 && string.IsNullOrWhiteSpace(customUrl)) return;
+        if (chosenIds.Count == 0 && string.IsNullOrWhiteSpace(customUrl)) return;
 
         PushUndoPoint();
         var addedSources = new List<RuleSetSource>();
-        var fallbackTarget = string.IsNullOrWhiteSpace(OnlinePresetTargetId) ? _ws.Settings.DefaultGroupId : OnlinePresetTargetId;
 
-        foreach (var item in chosen)
+        foreach (var presetId in chosenIds)
         {
-            var preset = RulePresetCatalog.OnlinePresets.FirstOrDefault(p => p.Id == item.Id);
+            var preset = RulePresetCatalog.OnlinePresets.FirstOrDefault(p => string.Equals(p.Id, presetId, StringComparison.OrdinalIgnoreCase));
             if (preset is null) continue;
             var rs = RulePresetCatalog.ToRuleSetSource(preset);
             _ws.RuleSets.Add(rs);
@@ -2699,17 +2795,38 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         if (!string.IsNullOrWhiteSpace(customUrl) && Uri.TryCreate(customUrl, UriKind.Absolute, out var u))
         {
-            var name = Path.GetFileNameWithoutExtension(u.AbsolutePath);
-            if (string.IsNullOrWhiteSpace(name)) name = $"custom-{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}";
+            var fileName = Path.GetFileNameWithoutExtension(u.AbsolutePath);
+            var safeInternalName = string.IsNullOrWhiteSpace(fileName)
+                ? $"custom-{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}"
+                : fileName;
+            var displayName = string.IsNullOrWhiteSpace(customName) ? safeInternalName : customName;
+
+            var format = customUrl.EndsWith(".mrs", StringComparison.OrdinalIgnoreCase) ? RuleSetFormat.Mrs
+                : customUrl.EndsWith(".list", StringComparison.OrdinalIgnoreCase) ? RuleSetFormat.Text
+                : RuleSetFormat.Yaml;
+
+            var behavior = customBehaviorKey.ToUpperInvariant() switch
+            {
+                "DOMAIN" => RuleSetBehavior.Domain,
+                "IPCIDR" => RuleSetBehavior.IpCidr,
+                "CLASSICAL" => RuleSetBehavior.Classical,
+                _ => customUrl.EndsWith(".list", StringComparison.OrdinalIgnoreCase)
+                    ? RuleSetBehavior.Classical
+                    : (fileName.Contains("cidr", StringComparison.OrdinalIgnoreCase) || fileName.EndsWith("ip", StringComparison.OrdinalIgnoreCase))
+                        ? RuleSetBehavior.IpCidr
+                        : RuleSetBehavior.Domain
+            };
+
             var rs = new RuleSetSource
             {
-                Name = name,
-                DisplayName = name,
+                Name = safeInternalName,
+                DisplayName = displayName,
                 Url = customUrl,
-                Format = customUrl.EndsWith(".mrs", StringComparison.OrdinalIgnoreCase) ? RuleSetFormat.Mrs
-                    : customUrl.EndsWith(".list", StringComparison.OrdinalIgnoreCase) ? RuleSetFormat.Text
-                    : RuleSetFormat.Yaml,
-                Behavior = customUrl.EndsWith(".list", StringComparison.OrdinalIgnoreCase) ? RuleSetBehavior.Classical : RuleSetBehavior.Domain
+                Format = format,
+                Behavior = behavior,
+                SourceTag = "自定义第三方",
+                Description = $"第三方规则集 · {behavior.ToString().ToUpperInvariant()}",
+                IsBuiltInPreset = false
             };
             _ws.RuleSets.Add(rs);
             addedSources.Add(rs);
@@ -2723,6 +2840,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             });
         }
 
+        _selectedOnlinePresetIds.Clear();
         CommitMutation($"已导入 {addedSources.Count} 个在线规则集，正在后台拉取缓存...");
 
         // Kick off online cache fetch right away

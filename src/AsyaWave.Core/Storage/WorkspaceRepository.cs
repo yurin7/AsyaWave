@@ -257,15 +257,17 @@ public sealed class WorkspaceRepository
             SelectedMemberId = gRelay.Id
         };
 
-        // Built-in starter online rule-sets
-        var rsAds = RulePresetCatalog.ToRuleSetSource(RulePresetCatalog.OnlinePresets[0]);
-        rsAds.EntryCount = 114200;
-        var rsAi = RulePresetCatalog.ToRuleSetSource(RulePresetCatalog.OnlinePresets[1]);
-        rsAi.EntryCount = 482;
-        var rsGh = RulePresetCatalog.ToRuleSetSource(RulePresetCatalog.OnlinePresets[2]);
-        rsGh.EntryCount = 216;
-        var rsCn = RulePresetCatalog.ToRuleSetSource(RulePresetCatalog.OnlinePresets[6]);
-        rsCn.EntryCount = 92840;
+        // Built-in starter online rule-sets (resolved by stable preset ID)
+        static RuleSetSource StarterPreset(string id, int entryCount)
+        {
+            var rs = RulePresetCatalog.ToRuleSetSource(RulePresetCatalog.OnlinePresets.First(p => p.Id == id));
+            rs.EntryCount = entryCount;
+            return rs;
+        }
+        var rsAds = StarterPreset("rs-meta-ads", 114200);
+        var rsAi = StarterPreset("rs-meta-ai", 482);
+        var rsGh = StarterPreset("rs-meta-github", 216);
+        var rsCn = StarterPreset("rs-meta-cn", 92840);
 
         // Clean 4-zone starter rules
         var rules = new List<RuleChip>
