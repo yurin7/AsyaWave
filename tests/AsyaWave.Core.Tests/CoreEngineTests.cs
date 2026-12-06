@@ -1982,20 +1982,50 @@ public class CoreEngineTests
         var tempDir = Path.Combine(Path.GetTempPath(), $"asyawave_online_preset_{Guid.NewGuid():N}");
         try
         {
-            Assert.True(AsyaWave.Core.Presets.RulePresetCatalog.OnlinePresets.Count(p => p.SourceGroup == "MetaCubeX .MRS") >= 35);
-            Assert.Equal(14, AsyaWave.Core.Presets.RulePresetCatalog.OnlinePresets.Count(p => p.SourceGroup == "Loyalsoldier"));
-            Assert.True(AsyaWave.Core.Presets.RulePresetCatalog.OnlinePresets.Count(p => p.SourceGroup == "ACL4SSR") >= 30);
+            var presets = AsyaWave.Core.Presets.RulePresetCatalog.OnlinePresets;
+            Assert.True(presets.Count(p => p.SourceGroup == "MetaCubeX .MRS") >= 35);
+            Assert.True(presets.Count(p => p.SourceGroup == "BlackMatrix7") >= 35);
+            Assert.True(presets.Count(p => p.SourceGroup == "DustinWin .MRS") >= 25);
+            Assert.True(presets.Count(p => p.SourceGroup == "ACL4SSR") >= 30);
+            Assert.True(presets.Count(p => p.SourceGroup == "SukkaW") >= 20);
+            Assert.Equal(14, presets.Count(p => p.SourceGroup == "Loyalsoldier"));
+            Assert.Equal(presets.Count, presets.Select(p => p.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+            Assert.All(presets, p => Assert.StartsWith("https://", p.Url, StringComparison.OrdinalIgnoreCase));
 
             using var vm = new MainViewModel(tempDir);
             vm.OpenOnlinePresetModal();
 
             Assert.Equal("MetaCubeX .MRS", vm.OnlinePresetFilter);
+            Assert.True(vm.IsOnlineBuiltInTab);
+            Assert.False(vm.IsOnlineCustomTab);
             Assert.NotNull(vm.SelectedOnlinePresetTarget);
             Assert.NotEmpty(vm.OnlinePresetItems);
             Assert.All(vm.OnlinePresetItems, item => Assert.Equal("MetaCubeX .MRS", item.Section));
 
+            // Already-added rules must be visibly checked (IsSelected = true), disabled, and not counted as newly selected
+            var alreadyAddedAds = vm.OnlinePresetItems.First(p => p.Id == "rs-meta-ads");
+            Assert.True(alreadyAddedAds.AlreadyAdded);
+            Assert.True(alreadyAddedAds.IsSelected);
+            Assert.False(alreadyAddedAds.IsEnabled);
+            Assert.False(alreadyAddedAds.IsNewlySelected);
+            Assert.Equal("✓ 已添加", alreadyAddedAds.StatusTag);
+
             var netflixMeta = vm.OnlinePresetItems.First(p => p.Id == "rs-meta-netflix" && !p.AlreadyAdded);
+            Assert.False(netflixMeta.IsSelected);
             netflixMeta.IsSelected = true;
+            Assert.True(netflixMeta.IsNewlySelected);
+
+            vm.SetOnlinePresetFilter("BlackMatrix7");
+            Assert.All(vm.OnlinePresetItems, item => Assert.Equal("BlackMatrix7", item.Section));
+            vm.OnlinePresetItems.First(p => p.Id == "rs-bm7-bahamut").IsSelected = true;
+
+            vm.SetOnlinePresetFilter("DustinWin .MRS");
+            Assert.All(vm.OnlinePresetItems, item => Assert.Equal("DustinWin .MRS", item.Section));
+            Assert.Contains(vm.OnlinePresetItems, p => p.Id == "rs-dustin-games");
+
+            vm.SetOnlinePresetFilter("SukkaW");
+            Assert.All(vm.OnlinePresetItems, item => Assert.Equal("SukkaW", item.Section));
+            Assert.Contains(vm.OnlinePresetItems, p => p.Id == "rs-sukka-ai");
 
             vm.SetOnlinePresetFilter("Loyalsoldier");
             Assert.All(vm.OnlinePresetItems, item => Assert.Equal("Loyalsoldier", item.Section));
@@ -2009,14 +2039,36 @@ public class CoreEngineTests
             Assert.Contains(vm.OnlinePresetItems, p => p.Id == "rs-acl-steam");
             vm.OnlinePresetSearchQuery = string.Empty;
 
+            // Dedicated Custom URL tab preserves built-in selections and supports quick-fill
+            vm.SetOnlinePresetFilter("CUSTOM");
+            Assert.True(vm.IsOnlineCustomTab);
+            Assert.False(vm.IsOnlineBuiltInTab);
+            vm.ApplyQuickThirdPartyPreset("anti-ad");
+            Assert.Equal("https://anti-ad.net/clash.yaml", vm.OnlineCustomUrl);
+            Assert.Equal("DOMAIN", vm.OnlineCustomBehavior);
+            Assert.Contains("自定义", vm.OnlineImportSelectionSummary);
+            Assert.Contains("已填", vm.OnlineCustomTabLabel);
+
             vm.SetOnlinePresetFilter("MetaCubeX .MRS");
             Assert.True(vm.OnlinePresetItems.First(p => p.Id == "rs-meta-netflix").IsSelected);
+            Assert.True(vm.OnlinePresetItems.First(p => p.Id == "rs-meta-ads").IsSelected);
 
-            vm.OnlineCustomUrl = "https://example.com/custom-games.list";
-            Assert.Contains("自定义", vm.OnlineImportSelectionSummary);
+            // Geo & Member pickers also show already-added items checked
+            vm.OpenGeoModal();
+            var geoAdded = vm.GeoPresetItems.First(i => i.AlreadyAdded);
+            Assert.True(geoAdded.IsSelected);
+            Assert.False(geoAdded.IsEnabled);
+            Assert.False(geoAdded.IsNewlySelected);
+
+            vm.OpenMemberPicker("g-default");
+            var memberAdded = vm.MemberPickerItems.First(i => i.AlreadyAdded);
+            Assert.True(memberAdded.IsSelected);
+            Assert.False(memberAdded.IsEnabled);
+            Assert.False(memberAdded.IsNewlySelected);
         }
         finally
         {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
             try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
         }
     }

@@ -38,6 +38,9 @@
           <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#EC8068" />
           <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#E26D53" />
           <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#11151C" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedDisabled" Color="#246EB596" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedDisabled" Color="#6EB596" />
+          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedDisabled" Color="#9DEBD0" />
           <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="#465268" />
           <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUncheckedPointerOver" Color="#74839D" />
 

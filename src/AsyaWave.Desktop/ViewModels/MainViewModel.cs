@@ -510,7 +510,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RuleFormValue = processName;
     }
 
-    // 6. Online RuleSet Preset Importer Modal (MetaCubeX .mrs / Loyalsoldier / ACL4SSR + Custom URL)
+    // 6. Online RuleSet Preset Importer Modal (6 Built-in Official Sources + Dedicated Custom URL Tab)
     [ObservableProperty] private bool _isOnlinePresetModalOpen;
     [ObservableProperty] private string _onlinePresetFilter = "MetaCubeX .MRS";
     [ObservableProperty] private string _onlinePresetSearchQuery = string.Empty;
@@ -523,12 +523,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public IReadOnlyList<string> OnlineCustomBehaviorOptions { get; } = ["AUTO", "DOMAIN", "IPCIDR", "CLASSICAL"];
     public ObservableCollection<SelectablePickerItem> OnlinePresetItems { get; } = [];
     public string OnlineMetaTabLabel => $"MetaCubeX .MRS ({RulePresetCatalog.OnlinePresets.Count(p => p.SourceGroup == "MetaCubeX .MRS")})";
-    public string OnlineLoyalTabLabel => $"Loyalsoldier ({RulePresetCatalog.OnlinePresets.Count(p => p.SourceGroup == "Loyalsoldier")})";
+    public string OnlineBlackMatrixTabLabel => $"BlackMatrix7 ({RulePresetCatalog.OnlinePresets.Count(p => p.SourceGroup == "BlackMatrix7")})";
+    public string OnlineDustinTabLabel => $"DustinWin .MRS ({RulePresetCatalog.OnlinePresets.Count(p => p.SourceGroup == "DustinWin .MRS")})";
     public string OnlineAclTabLabel => $"ACL4SSR ({RulePresetCatalog.OnlinePresets.Count(p => p.SourceGroup == "ACL4SSR")})";
+    public string OnlineSukkaTabLabel => $"SukkaW ({RulePresetCatalog.OnlinePresets.Count(p => p.SourceGroup == "SukkaW")})";
+    public string OnlineLoyalTabLabel => $"Loyalsoldier ({RulePresetCatalog.OnlinePresets.Count(p => p.SourceGroup == "Loyalsoldier")})";
+    public string OnlineCustomTabLabel => string.IsNullOrWhiteSpace(OnlineCustomUrl) ? "+ 自定义 URL" : "+ 自定义 URL · 已填";
+    public bool IsOnlineCustomTab => string.Equals(OnlinePresetFilter, "CUSTOM", StringComparison.OrdinalIgnoreCase);
+    public bool IsOnlineBuiltInTab => !IsOnlineCustomTab;
     public string OnlinePresetSourceDescription => OnlinePresetFilter switch
     {
+        "BlackMatrix7" => "blackmatrix7/ios_rule_script · 社区高人气全场景细分 YAML 规则集（AI / 流媒体 / 游戏 / 国内外站点）",
+        "DustinWin .MRS" => "DustinWin/ruleset_geodata · 高频维护 Mihomo 原生 .mrs 二进制规则集（高速低内存）",
+        "ACL4SSR" => "ACL4SSR/ACL4SSR · 经典按应用与流媒体细分的 .list 规则集（国内外站点 / AI / 游戏 / 流媒体）",
+        "SukkaW" => "ruleset.skk.moe (SukkaW) · 精准防误杀现代分流规则集（广告拦截 / AIGC / CDN / 国内外 IPv4+v6）",
         "Loyalsoldier" => "Loyalsoldier/clash-rules · 官方 release 分支全量 14 项经典黑白名单与 IP 网段（YAML）",
-        "ACL4SSR" => "ACL4SSR/ACL4SSR · 按应用与流媒体细分的 .list 规则集（国内外站点 / AI / 游戏 / 流媒体）",
+        "CUSTOM" => "导入他人分享或自建的在线规则集链接（支持 .mrs / .list / .yaml / .txt）",
         _ => "MetaCubeX/meta-rules-dat · Mihomo 原生 .mrs 二进制规则集（GeoSite 域名 + GeoIP 网段，解析最快最省内存）"
     };
     public string OnlineImportSelectionSummary
@@ -537,18 +547,27 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             var hasCustom = !string.IsNullOrWhiteSpace(OnlineCustomUrl);
             if (_selectedOnlinePresetIds.Count > 0 && hasCustom)
-                return $"已勾选 {_selectedOnlinePresetIds.Count} 个内置规则集 · 已填写自定义第三方 URL";
+                return $"已选 {_selectedOnlinePresetIds.Count} 个内置 + 1 个自定义";
             if (_selectedOnlinePresetIds.Count > 0)
-                return $"已跨源勾选 {_selectedOnlinePresetIds.Count} 个内置规则集（支持多标签页累计选择）";
+                return $"已跨源勾选 {_selectedOnlinePresetIds.Count} 个规则集";
             if (hasCustom)
-                return "已填写自定义第三方规则集 URL，导入后将自动拉取缓存";
-            return "请在上方分类勾选内置规则集，或在下方添加第三方规则集 URL";
+                return "自定义 URL 已就绪";
+            return "可跨标签页多选，已添加项已自动勾选";
         }
     }
 
-    partial void OnOnlinePresetFilterChanged(string value) => OnPropertyChanged(nameof(OnlinePresetSourceDescription));
+    partial void OnOnlinePresetFilterChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsOnlineCustomTab));
+        OnPropertyChanged(nameof(IsOnlineBuiltInTab));
+        OnPropertyChanged(nameof(OnlinePresetSourceDescription));
+    }
     partial void OnOnlinePresetSearchQueryChanged(string value) => RebuildOnlinePresetList();
-    partial void OnOnlineCustomUrlChanged(string value) => OnPropertyChanged(nameof(OnlineImportSelectionSummary));
+    partial void OnOnlineCustomUrlChanged(string value)
+    {
+        OnPropertyChanged(nameof(OnlineImportSelectionSummary));
+        OnPropertyChanged(nameof(OnlineCustomTabLabel));
+    }
     partial void OnSelectedOnlinePresetTargetChanged(RuleTargetRailItem? value)
     {
         if (value is not null && !string.Equals(OnlinePresetTargetId, value.Id, StringComparison.OrdinalIgnoreCase))
@@ -2322,6 +2341,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         foreach (var n in _ws.Nodes)
         {
+            bool alreadyAdded = grp.MemberIds.Contains(n.Id);
             MemberPickerItems.Add(new SelectablePickerItem
             {
                 Id = n.Id,
@@ -2329,7 +2349,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Subtitle = $"{n.Server}:{n.Port}",
                 Badge = n.ProtocolBadge,
                 Section = "节点",
-                AlreadyAdded = grp.MemberIds.Contains(n.Id)
+                AlreadyAdded = alreadyAdded,
+                IsSelected = alreadyAdded
             });
         }
 
@@ -2339,6 +2360,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 if (other.Id == grp.Id || MihomoConfigCompiler.WouldCreateGroupCycle(_ws, grp.Id, other.Id))
                     continue;
+                bool alreadyAdded = grp.MemberIds.Contains(other.Id);
                 MemberPickerItems.Add(new SelectablePickerItem
                 {
                     Id = other.Id,
@@ -2346,7 +2368,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     Subtitle = other.IsRelay ? $"链式代理 · {other.MemberIds.Count} 阶" : $"{other.TypeDisplayName} · {other.MemberIds.Count} 成员",
                     Badge = other.TypeBadge,
                     Section = "策略组",
-                    AlreadyAdded = grp.MemberIds.Contains(other.Id)
+                    AlreadyAdded = alreadyAdded,
+                    IsSelected = alreadyAdded
                 });
             }
         }
@@ -2355,6 +2378,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             foreach (var b in new[] { ("DIRECT", "直连出站"), ("REJECT", "拒绝拦截") })
             {
+                bool alreadyAdded = grp.MemberIds.Contains(b.Item1);
                 MemberPickerItems.Add(new SelectablePickerItem
                 {
                     Id = b.Item1,
@@ -2362,7 +2386,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     Subtitle = b.Item2,
                     Badge = "SYSTEM",
                     Section = "系统策略",
-                    AlreadyAdded = grp.MemberIds.Contains(b.Item1)
+                    AlreadyAdded = alreadyAdded,
+                    IsSelected = alreadyAdded
                 });
             }
         }
@@ -2713,6 +2738,29 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         NotifyOnlinePresetSelectionSummary();
     }
 
+    [RelayCommand]
+    public void ApplyQuickThirdPartyPreset(string key)
+    {
+        switch ((key ?? string.Empty).Trim().ToLowerInvariant())
+        {
+            case "anti-ad":
+                OnlineCustomUrl = "https://anti-ad.net/clash.yaml";
+                OnlineCustomName = "anti-AD 全量广告拦截";
+                OnlineCustomBehavior = "DOMAIN";
+                break;
+            case "anti-ad-gh":
+                OnlineCustomUrl = "https://raw.githubusercontent.com/privacy-protection-tools/anti-AD/master/anti-ad-clash.yaml";
+                OnlineCustomName = "anti-AD (GitHub 镜像)";
+                OnlineCustomBehavior = "DOMAIN";
+                break;
+            case "clear":
+                OnlineCustomUrl = string.Empty;
+                OnlineCustomName = string.Empty;
+                OnlineCustomBehavior = "AUTO";
+                break;
+        }
+    }
+
     private void SyncVisibleOnlinePresetSelections()
     {
         foreach (var item in OnlinePresetItems)
@@ -2728,10 +2776,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void RebuildOnlinePresetList()
     {
         SyncVisibleOnlinePresetSelections();
+        OnlinePresetItems.Clear();
+        if (IsOnlineCustomTab)
+            return;
+
         var existingIds = new HashSet<string>(_ws.RuleSets.Select(r => r.Id), StringComparer.OrdinalIgnoreCase);
         var q = (OnlinePresetSearchQuery ?? string.Empty).Trim();
 
-        OnlinePresetItems.Clear();
         foreach (var p in RulePresetCatalog.OnlinePresets)
         {
             if (OnlinePresetFilter != "ALL" && !string.Equals(p.SourceGroup, OnlinePresetFilter, StringComparison.OrdinalIgnoreCase))
@@ -2754,7 +2805,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Badge = $"{p.Behavior.ToString().ToUpperInvariant()} · {p.Format.ToString().ToUpperInvariant()}",
                 Section = p.SourceGroup,
                 AlreadyAdded = alreadyAdded,
-                IsSelected = !alreadyAdded && _selectedOnlinePresetIds.Contains(p.Id)
+                IsSelected = alreadyAdded || _selectedOnlinePresetIds.Contains(p.Id)
             };
             item.PropertyChanged += (_, args) =>
             {
@@ -2945,6 +2996,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (GeoCategoryFilter != "ALL" && !string.Equals(p.Category, GeoCategoryFilter, StringComparison.OrdinalIgnoreCase))
                 continue;
             var key = $"{p.Kind}:{p.Code}";
+            bool alreadyAdded = existing.Contains(key);
             GeoPresetItems.Add(new SelectablePickerItem
             {
                 Id = key,
@@ -2952,7 +3004,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Subtitle = $"{p.Kind.ToString().ToUpperInvariant()},{p.Code} · {p.Description}",
                 Badge = p.Category,
                 Section = p.Category,
-                AlreadyAdded = existing.Contains(key)
+                AlreadyAdded = alreadyAdded,
+                IsSelected = alreadyAdded
             });
         }
     }

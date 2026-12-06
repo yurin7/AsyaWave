@@ -308,9 +308,12 @@ public sealed partial class SelectablePickerItem : ObservableObject
     public required string Section { get; init; }
     public bool AlreadyAdded { get; init; }
     public bool IsEnabled => !AlreadyAdded;
-    public string StatusTag => AlreadyAdded ? "已添加" : Badge;
+    public bool IsNewlySelected => IsSelected && !AlreadyAdded;
+    public string StatusTag => AlreadyAdded ? "✓ 已添加" : Badge;
 
     [ObservableProperty] private bool _isSelected;
+
+    partial void OnIsSelectedChanged(bool value) => OnPropertyChanged(nameof(IsNewlySelected));
 }
 
 public sealed partial class SubscriptionItemViewModel : ObservableObject

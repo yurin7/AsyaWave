@@ -1728,7 +1728,7 @@
             <ItemsControl ItemsSource="{Binding MemberPickerItems}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:SelectablePickerItem">
-                  <Border Classes="blade" Classes.selected="{Binding IsSelected}" Margin="0,0,0,6" Padding="10,8" Cursor="Hand" PointerPressed="OnPickerRowPressed" ContextRequested="OnPickerNodeContextRequested">
+                  <Border Classes="blade" Classes.selected="{Binding IsNewlySelected}" Classes.already-added="{Binding AlreadyAdded}" Margin="0,0,0,6" Padding="10,8" Cursor="Hand" PointerPressed="OnPickerRowPressed" ContextRequested="OnPickerNodeContextRequested">
                     <Grid ColumnDefinitions="Auto,*,Auto">
                       <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" IsEnabled="{Binding IsEnabled}" VerticalAlignment="Center" Margin="0,0,10,0" />
                       <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
@@ -1844,91 +1844,138 @@
 
     <!-- MODAL 6: ONLINE RULESET PRESETS -->
     <Border Name="ModalOnlineBackdrop" Classes="modal-backdrop" IsVisible="False" ZIndex="82" PointerPressed="OnModalBackdropPressed">
-      <Border Name="ModalOnlineCard" Classes="modal-card" Width="680" MaxHeight="720" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="24"
+      <Border Name="ModalOnlineCard" Classes="modal-card" Width="730" Height="640" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="24"
               PointerPressed="OnModalCardPressed">
-        <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
+        <Grid RowDefinitions="Auto,Auto,*,Auto">
+          <!-- HEADER -->
           <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
             <StackPanel Spacing="2">
-              <TextBlock Text="导入在线规则集" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
-              <TextBlock Text="内置规则库按官方来源分栏浏览（可跨页多选）· 下方单独添加第三方 / 他人规则链接" FontSize="12" Foreground="{StaticResource AshBrush}" />
+              <TextBlock Text="导入在线规则集" FontSize="15.5" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
+              <TextBlock Text="内置 6 大主流开源规则库分栏多选，或切换至「自定义 URL」单独导入第三方链接" FontSize="12" Foreground="{StaticResource AshBrush}" />
             </StackPanel>
             <Button Grid.Column="1" Content="ESC" Classes="ghost-btn" Command="{Binding CloseAllModalsCommand}" />
           </Grid>
 
-          <!-- SECTION 01 HEADER + SOURCE TABS + SEARCH -->
-          <StackPanel Grid.Row="1" Spacing="8" Margin="0,0,0,8">
-            <Grid ColumnDefinitions="*,Auto">
-              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Border Width="3" Height="14" Background="{StaticResource SignalBrush}" />
-                <TextBlock Text="01 内置规则集库" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
-                <TextBlock Text="三大官方开源源分栏选择" FontSize="11.5" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
-              </StackPanel>
-              <TextBox Grid.Column="1" Classes="sharp-input" Width="210" MinHeight="28" Padding="9,4" FontSize="12"
-                       Text="{Binding OnlinePresetSearchQuery}" Watermark="筛选规则名称或用途..." />
+          <!-- SOURCE TAB STRIP (6 BUILT-IN SOURCES + DEDICATED CUSTOM URL TAB) -->
+          <WrapPanel Grid.Row="1" Margin="0,0,0,10">
+            <Button Content="{Binding OnlineMetaTabLabel}" Classes="filter-chip" Margin="0,0,6,6"
+                    Classes.active="{Binding OnlinePresetFilter, Converter={StaticResource StrEq}, ConverterParameter='MetaCubeX .MRS'}"
+                    Command="{Binding SetOnlinePresetFilterCommand}" CommandParameter="MetaCubeX .MRS" />
+            <Button Content="{Binding OnlineBlackMatrixTabLabel}" Classes="filter-chip" Margin="0,0,6,6"
+                    Classes.active="{Binding OnlinePresetFilter, Converter={StaticResource StrEq}, ConverterParameter=BlackMatrix7}"
+                    Command="{Binding SetOnlinePresetFilterCommand}" CommandParameter="BlackMatrix7" />
+            <Button Content="{Binding OnlineDustinTabLabel}" Classes="filter-chip" Margin="0,0,6,6"
+                    Classes.active="{Binding OnlinePresetFilter, Converter={StaticResource StrEq}, ConverterParameter='DustinWin .MRS'}"
+                    Command="{Binding SetOnlinePresetFilterCommand}" CommandParameter="DustinWin .MRS" />
+            <Button Content="{Binding OnlineAclTabLabel}" Classes="filter-chip" Margin="0,0,6,6"
+                    Classes.active="{Binding OnlinePresetFilter, Converter={StaticResource StrEq}, ConverterParameter=ACL4SSR}"
+                    Command="{Binding SetOnlinePresetFilterCommand}" CommandParameter="ACL4SSR" />
+            <Button Content="{Binding OnlineSukkaTabLabel}" Classes="filter-chip" Margin="0,0,6,6"
+                    Classes.active="{Binding OnlinePresetFilter, Converter={StaticResource StrEq}, ConverterParameter=SukkaW}"
+                    Command="{Binding SetOnlinePresetFilterCommand}" CommandParameter="SukkaW" />
+            <Button Content="{Binding OnlineLoyalTabLabel}" Classes="filter-chip" Margin="0,0,8,6"
+                    Classes.active="{Binding OnlinePresetFilter, Converter={StaticResource StrEq}, ConverterParameter=Loyalsoldier}"
+                    Command="{Binding SetOnlinePresetFilterCommand}" CommandParameter="Loyalsoldier" />
+            <Border Width="1" Height="18" Background="{StaticResource LineStrongBrush}" VerticalAlignment="Center" Margin="0,0,8,6" />
+            <Button Content="{Binding OnlineCustomTabLabel}" Classes="filter-chip custom-tab" Margin="0,0,0,6"
+                    Classes.active="{Binding OnlinePresetFilter, Converter={StaticResource StrEq}, ConverterParameter=CUSTOM}"
+                    Command="{Binding SetOnlinePresetFilterCommand}" CommandParameter="CUSTOM" />
+          </WrapPanel>
+
+          <!-- MAIN CONTENT AREA (BUILT-IN LIST OR CUSTOM URL FORM) -->
+          <Grid Grid.Row="2">
+            <!-- BUILT-IN CATALOG VIEW -->
+            <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsOnlineBuiltInTab}">
+              <Grid Grid.Row="0" ColumnDefinitions="*,220" Margin="0,0,0,10">
+                <Border Background="#141922" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="2" Padding="10,6" Margin="0,0,8,0">
+                  <TextBlock Text="{Binding OnlinePresetSourceDescription}" FontSize="11.5" Foreground="{StaticResource AshBrush}"
+                             VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </Border>
+                <TextBox Grid.Column="1" Classes="sharp-input" MinHeight="30" Padding="9,5" FontSize="12"
+                         Text="{Binding OnlinePresetSearchQuery}" Watermark="筛选当前来源规则..." />
+              </Grid>
+
+              <ScrollViewer Grid.Row="1">
+                <ItemsControl ItemsSource="{Binding OnlinePresetItems}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SelectablePickerItem">
+                      <Border Classes="blade" Classes.selected="{Binding IsNewlySelected}" Classes.already-added="{Binding AlreadyAdded}"
+                              Margin="0,0,0,5" Padding="10,8" Cursor="Hand" PointerPressed="OnPickerRowPressed">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                          <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" IsEnabled="{Binding IsEnabled}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                          <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="{Binding Title}" FontSize="13.5" Foreground="{StaticResource BoneBrush}" />
+                            <TextBlock Text="{Binding Subtitle}" FontSize="11.5" Foreground="{StaticResource AshBrush}" />
+                          </StackPanel>
+                          <Border Grid.Column="2" Classes="inline-tag" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding StatusTag}" Classes="mono" FontSize="10" Foreground="{StaticResource AmberBrush}" />
+                          </Border>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
             </Grid>
 
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <Button Content="{Binding OnlineMetaTabLabel}" Classes="filter-chip"
-                      Classes.active="{Binding OnlinePresetFilter, Converter={StaticResource StrEq}, ConverterParameter='MetaCubeX .MRS'}"
-                      Command="{Binding SetOnlinePresetFilterCommand}" CommandParameter="MetaCubeX .MRS" />
-              <Button Content="{Binding OnlineLoyalTabLabel}" Classes="filter-chip"
-                      Classes.active="{Binding OnlinePresetFilter, Converter={StaticResource StrEq}, ConverterParameter=Loyalsoldier}"
-                      Command="{Binding SetOnlinePresetFilterCommand}" CommandParameter="Loyalsoldier" />
-              <Button Content="{Binding OnlineAclTabLabel}" Classes="filter-chip"
-                      Classes.active="{Binding OnlinePresetFilter, Converter={StaticResource StrEq}, ConverterParameter=ACL4SSR}"
-                      Command="{Binding SetOnlinePresetFilterCommand}" CommandParameter="ACL4SSR" />
-            </StackPanel>
-
-            <Border Background="#141922" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="2" Padding="10,6">
-              <TextBlock Text="{Binding OnlinePresetSourceDescription}" FontSize="11.5" Foreground="{StaticResource AshBrush}" TextTrimming="CharacterEllipsis" />
-            </Border>
-          </StackPanel>
-
-          <ScrollViewer Grid.Row="2" MaxHeight="290">
-            <ItemsControl ItemsSource="{Binding OnlinePresetItems}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:SelectablePickerItem">
-                  <Border Classes="blade" Classes.selected="{Binding IsSelected}" Margin="0,0,0,5" Padding="10,8" Cursor="Hand" PointerPressed="OnPickerRowPressed">
-                    <Grid ColumnDefinitions="Auto,*,Auto">
-                      <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" IsEnabled="{Binding IsEnabled}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                      <StackPanel Grid.Column="1" Spacing="2">
-                        <TextBlock Text="{Binding Title}" FontSize="13.5" Foreground="{StaticResource BoneBrush}" />
-                        <TextBlock Text="{Binding Subtitle}" FontSize="11.5" Foreground="{StaticResource AshBrush}" />
-                      </StackPanel>
-                      <Border Grid.Column="2" Classes="inline-tag" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding StatusTag}" Classes="mono" FontSize="10" Foreground="{StaticResource AmberBrush}" />
-                      </Border>
-                    </Grid>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </ScrollViewer>
-
-          <!-- SECTION 02 THIRD-PARTY CUSTOM RULESET + TARGET STRATEGY -->
-          <StackPanel Grid.Row="3" Spacing="10" Margin="0,12,0,0">
-            <Border Background="#141922" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" CornerRadius="2" Padding="12,10">
-              <StackPanel Spacing="8">
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                  <Border Width="3" Height="14" Background="{StaticResource AmberBrush}" />
-                  <TextBlock Text="02 添加第三方 / 自定义规则集" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
-                  <TextBlock Text="单独填入他人分享或自定义规则 URL（支持 .mrs / .list / .yaml）" FontSize="11.5" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
+            <!-- THIRD-PARTY / CUSTOM URL VIEW -->
+            <Border IsVisible="{Binding IsOnlineCustomTab}" Background="#141922" BorderBrush="{StaticResource LineBrush}"
+                    BorderThickness="1" CornerRadius="2" Padding="20">
+              <StackPanel Spacing="16">
+                <StackPanel Spacing="4">
+                  <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Border Width="3" Height="15" Background="{StaticResource AmberBrush}" />
+                    <TextBlock Text="添加第三方 / 他人分享的规则集" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
+                  </StackPanel>
+                  <TextBlock Text="填写任意公开可访问的在线规则集链接（支持 .mrs 二进制、.list 文本与 .yaml Clash 格式），可与内置库勾选一并导入。"
+                             FontSize="12" Foreground="{StaticResource AshBrush}" TextWrapping="Wrap" />
                 </StackPanel>
-                <TextBox Classes="sharp-input" FontFamily="{StaticResource MonoFont}" Text="{Binding OnlineCustomUrl}"
-                         Watermark="https://raw.githubusercontent.com/.../rules.mrs 或 rules.list" />
-                <Grid ColumnDefinitions="*,140">
-                  <TextBox Grid.Column="0" Classes="sharp-input" Margin="0,0,8,0" Text="{Binding OnlineCustomName}"
-                           Watermark="规则集备注名称（可选，留空自动从链接识别）" />
-                  <ComboBox Grid.Column="1" Classes="sharp-combo" HorizontalAlignment="Stretch"
-                            ItemsSource="{Binding OnlineCustomBehaviorOptions}"
-                            SelectedItem="{Binding OnlineCustomBehavior}"
-                            ToolTip.Tip="规则匹配行为（AUTO 会根据扩展名自动判断）" />
+
+                <StackPanel Spacing="6">
+                  <TextBlock Text="规则集链接 (URL)" Classes="micro-label" />
+                  <TextBox Classes="sharp-input" FontFamily="{StaticResource MonoFont}" Text="{Binding OnlineCustomUrl}"
+                           Watermark="https://raw.githubusercontent.com/.../rules.mrs 或 rules.list / rules.yaml" />
+                </StackPanel>
+
+                <Grid ColumnDefinitions="*,180">
+                  <StackPanel Grid.Column="0" Spacing="6" Margin="0,0,12,0">
+                    <TextBlock Text="显示名称（可选）" Classes="micro-label" />
+                    <TextBox Classes="sharp-input" Text="{Binding OnlineCustomName}"
+                             Watermark="留空将自动使用链接中的文件名" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Spacing="6">
+                    <TextBlock Text="匹配行为 (Behavior)" Classes="micro-label" />
+                    <ComboBox Classes="sharp-combo" HorizontalAlignment="Stretch"
+                              ItemsSource="{Binding OnlineCustomBehaviorOptions}"
+                              SelectedItem="{Binding OnlineCustomBehavior}"
+                              ToolTip.Tip="AUTO 会按文件扩展名与名称自动识别 DOMAIN / IPCIDR / CLASSICAL" />
+                  </StackPanel>
                 </Grid>
+
+                <Border Background="#111620" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="2" Padding="12,10">
+                  <StackPanel Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="快捷填入热门独立规则集" FontSize="11.5" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
+                      <Button Grid.Column="1" Content="清空表单" Classes="ghost-btn" FontSize="11"
+                              Command="{Binding ApplyQuickThirdPartyPresetCommand}" CommandParameter="clear" />
+                    </Grid>
+                    <WrapPanel>
+                      <Button Content="anti-AD 全量广告拦截 (anti-ad.net)" Classes="filter-chip" Margin="0,0,6,4"
+                              Command="{Binding ApplyQuickThirdPartyPresetCommand}" CommandParameter="anti-ad" />
+                      <Button Content="anti-AD 广告拦截 (GitHub Raw 镜像)" Classes="filter-chip" Margin="0,0,0,4"
+                              Command="{Binding ApplyQuickThirdPartyPresetCommand}" CommandParameter="anti-ad-gh" />
+                    </WrapPanel>
+                  </StackPanel>
+                </Border>
               </StackPanel>
             </Border>
+          </Grid>
 
-            <Grid ColumnDefinitions="Auto,*">
-              <TextBlock Text="默认目标策略：" FontSize="12" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+          <!-- SINGLE UNIFIED CLEAN FOOTER BAR -->
+          <Border Grid.Row="3" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,14,0,0" Padding="0,12,0,0">
+            <Grid ColumnDefinitions="Auto,168,*,Auto">
+              <TextBlock Grid.Column="0" Text="目标策略" FontSize="12" Foreground="{StaticResource AshBrush}"
+                         VerticalAlignment="Center" Margin="0,0,8,0" />
               <ComboBox Grid.Column="1" Classes="sharp-combo" HorizontalAlignment="Stretch"
                         ItemsSource="{Binding RuleFormTargets}"
                         SelectedItem="{Binding SelectedOnlinePresetTarget}">
@@ -1938,17 +1985,15 @@
                   </DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
+              <TextBlock Grid.Column="2" Text="{Binding OnlineImportSelectionSummary}" FontSize="11.5"
+                         Foreground="{StaticResource DimBrush}" VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" Margin="12,0,12,0" />
+              <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8">
+                <Button Content="取消" Classes="sharp-btn" Command="{Binding CloseAllModalsCommand}" />
+                <Button Content="导入并拉取缓存" Classes="sharp-accent" Command="{Binding ConfirmOnlinePresetsCommand}" />
+              </StackPanel>
             </Grid>
-          </StackPanel>
-
-          <Grid Grid.Row="4" ColumnDefinitions="*,Auto" Margin="0,14,0,0">
-            <TextBlock Text="{Binding OnlineImportSelectionSummary}" FontSize="11.5" Foreground="{StaticResource AshBrush}"
-                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-              <Button Content="取消" Classes="sharp-btn" Command="{Binding CloseAllModalsCommand}" />
-              <Button Content="导入并拉取缓存" Classes="sharp-accent" Command="{Binding ConfirmOnlinePresetsCommand}" />
-            </StackPanel>
-          </Grid>
+          </Border>
         </Grid>
       </Border>
     </Border>
@@ -1978,7 +2023,7 @@
             <ItemsControl ItemsSource="{Binding GeoPresetItems}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:SelectablePickerItem">
-                  <Border Classes="blade" Classes.selected="{Binding IsSelected}" Margin="0,0,0,5" Padding="10,8" Cursor="Hand" PointerPressed="OnPickerRowPressed">
+                  <Border Classes="blade" Classes.selected="{Binding IsNewlySelected}" Classes.already-added="{Binding AlreadyAdded}" Margin="0,0,0,5" Padding="10,8" Cursor="Hand" PointerPressed="OnPickerRowPressed">
                     <Grid ColumnDefinitions="Auto,*,Auto">
                       <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" IsEnabled="{Binding IsEnabled}" VerticalAlignment="Center" Margin="0,0,10,0" />
                       <StackPanel Grid.Column="1" Spacing="2">

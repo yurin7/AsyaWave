@@ -349,6 +349,25 @@
   <Style Selector="Button.filter-chip.active /template/ ContentPresenter">
     <Setter Property="BoxShadow" Value="0 0 10 0 #28E26D53" />
   </Style>
+  <Style Selector="Button.filter-chip.custom-tab">
+    <Setter Property="Foreground" Value="{StaticResource AmberBrush}" />
+    <Setter Property="BorderBrush" Value="#5C4C38" />
+    <Setter Property="Background" Value="#1B1917" />
+  </Style>
+  <Style Selector="Button.filter-chip.custom-tab:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#27221B" />
+    <Setter Property="Foreground" Value="#F3CC9B" />
+    <Setter Property="BorderBrush" Value="{StaticResource AmberBrush}" />
+  </Style>
+  <Style Selector="Button.filter-chip.custom-tab.active">
+    <Setter Property="Background" Value="#2E261E" />
+    <Setter Property="Foreground" Value="#F8D8AE" />
+    <Setter Property="BorderBrush" Value="{StaticResource AmberBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.filter-chip.custom-tab.active /template/ ContentPresenter">
+    <Setter Property="BoxShadow" Value="0 0 10 0 #28D9AB73" />
+  </Style>
 
   <!-- Floating Bottom Dock Buttons -->
   <Style Selector="Button.dock-btn">
@@ -561,6 +580,21 @@
   <Style Selector="Border.blade.selected">
     <Setter Property="Background" Value="#282226" />
     <Setter Property="BorderBrush" Value="{StaticResource SignalBrush}" />
+  </Style>
+  <Style Selector="Border.blade.already-added">
+    <Setter Property="Background" Value="#141F22" />
+    <Setter Property="BorderBrush" Value="#2A4640" />
+  </Style>
+  <Style Selector="Border.blade.already-added:pointerover">
+    <Setter Property="Background" Value="#162326" />
+    <Setter Property="BorderBrush" Value="#345850" />
+  </Style>
+  <Style Selector="Border.blade.already-added Border.inline-tag">
+    <Setter Property="Background" Value="#1E6EB596" />
+    <Setter Property="BorderBrush" Value="#386EB596" />
+  </Style>
+  <Style Selector="Border.blade.already-added Border.inline-tag TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource TealBrush}" />
   </Style>
   <Style Selector="Border.blade.drag-source">
     <Setter Property="Opacity" Value="0.30" />
