@@ -688,7 +688,7 @@ public static class MihomoConfigCompiler
             ["unified-delay"] = true,
             ["tcp-concurrent"] = true,
             ["disable-keep-alive"] = false,
-            ["keep-alive-idle"] = 15,
+            ["keep-alive-idle"] = 60,
             ["keep-alive-interval"] = 15,
             ["find-process-mode"] = "always",
             ["external-controller"] = $"{snapshot.Settings.ApiHost}:{snapshot.Settings.ApiPort}",
@@ -696,7 +696,7 @@ public static class MihomoConfigCompiler
             ["profile"] = new Dictionary<string, object?>
             {
                 ["store-selected"] = true,
-                ["store-fake-ip"] = true
+                ["store-fake-ip"] = false
             },
             ["geodata-mode"] = false,
             ["geox-url"] = new Dictionary<string, object?>

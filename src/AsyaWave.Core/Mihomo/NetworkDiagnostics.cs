@@ -249,4 +249,147 @@ public static class NetworkDiagnostics
         errorSummary = string.Empty;
         return false;
     }
+
+    private static readonly string[] VirtualAdapterIgnoreKeywords =
+    [
+        "meta tunnel",
+        "wintun",
+        "vmware",
+        "virtualbox",
+        "vethernet",
+        "hyper-v",
+        "bluetooth",
+        "loopback",
+        "teredo",
+        "isatap",
+        "tailscale",
+        "wireguard",
+        "zerotier",
+        "tap-windows"
+    ];
+
+    /// <summary>
+    /// Builds a deterministic signature of currently UP physical IPv4 adapters (interface ID + IPv4 + default gateway).
+    /// Excludes AsyaWave TUN and virtual/loopback adapters so TUN startup/teardown never triggers false network-change reloads.
+    /// </summary>
+    public static string GetPhysicalNetworkSignature(string ownDeviceName = "AsyaWave")
+    {
+        var entries = new List<string>();
+        try
+        {
+            foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (ni.OperationalStatus != OperationalStatus.Up) continue;
+                if (ni.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
+                if (IsMatchingTunAdapter(ni, ownDeviceName)) continue;
+
+                bool isVirtual = VirtualAdapterIgnoreKeywords.Any(kw =>
+                    ni.Name.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                    ni.Description.Contains(kw, StringComparison.OrdinalIgnoreCase));
+                if (isVirtual) continue;
+
+                var props = ni.GetIPProperties();
+                var gateways = props.GatewayAddresses
+                    .Select(g => g.Address)
+                    .Where(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !System.Net.IPAddress.Any.Equals(a))
+                    .Select(a => a.ToString())
+                    .OrderBy(s => s, StringComparer.Ordinal)
+                    .ToList();
+                if (gateways.Count == 0) continue;
+
+                var ips = props.UnicastAddresses
+                    .Select(u => u.Address)
+                    .Where(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !System.Net.IPAddress.IsLoopback(a))
+                    .Select(a => a.ToString())
+                    .OrderBy(s => s, StringComparer.Ordinal)
+                    .ToList();
+                if (ips.Count == 0) continue;
+
+                entries.Add($"{ni.Id}:{string.Join(",", ips)}->{string.Join(",", gateways)}");
+            }
+        }
+        catch
+        {
+            return string.Empty;
+        }
+
+        entries.Sort(StringComparer.Ordinal);
+        return string.Join("|", entries);
+    }
+
+    public static bool IsDialTimeoutLogLine(string? line)
+    {
+        if (string.IsNullOrWhiteSpace(line)) return false;
+        if (!line.Contains("dial ", StringComparison.OrdinalIgnoreCase)) return false;
+        return line.Contains("context deadline exceeded", StringComparison.OrdinalIgnoreCase) ||
+               line.Contains("i/o timeout", StringComparison.OrdinalIgnoreCase) ||
+               line.Contains("connectex: A connection attempt failed", StringComparison.OrdinalIgnoreCase);
+    }
+}
+
+public enum TimeoutRecoveryAction
+{
+    None,
+    SoftFlush,
+    HardRestart
+}
+
+/// <summary>
+/// Sliding-window watchdog that detects bursts of proxy dial timeouts (e.g. after long idle/standby/NAT drop)
+/// and escalates from a lightweight cache+socket flush to a full TUN/core restart with strict cooldown protection.
+/// </summary>
+public sealed class DialTimeoutRecoveryTracker
+{
+    private readonly Queue<DateTimeOffset> _recentTimeouts = new();
+    private readonly int _burstThreshold;
+    private readonly TimeSpan _burstWindow;
+    private readonly TimeSpan _cooldown;
+    private readonly TimeSpan _escalationWindow;
+    private DateTimeOffset _lastRecoveryUtc = DateTimeOffset.MinValue;
+    private DateTimeOffset _lastSoftFlushUtc = DateTimeOffset.MinValue;
+
+    public DialTimeoutRecoveryTracker(
+        int burstThreshold = 6,
+        TimeSpan? burstWindow = null,
+        TimeSpan? cooldown = null,
+        TimeSpan? escalationWindow = null)
+    {
+        _burstThreshold = Math.Max(2, burstThreshold);
+        _burstWindow = burstWindow ?? TimeSpan.FromSeconds(25);
+        _cooldown = cooldown ?? TimeSpan.FromSeconds(90);
+        _escalationWindow = escalationWindow ?? TimeSpan.FromMinutes(5);
+    }
+
+    public TimeoutRecoveryAction RecordTimeout(DateTimeOffset utcNow)
+    {
+        while (_recentTimeouts.Count > 0 && utcNow - _recentTimeouts.Peek() > _burstWindow)
+            _recentTimeouts.Dequeue();
+
+        _recentTimeouts.Enqueue(utcNow);
+
+        if (_recentTimeouts.Count < _burstThreshold)
+            return TimeoutRecoveryAction.None;
+
+        if (_lastRecoveryUtc != DateTimeOffset.MinValue && utcNow - _lastRecoveryUtc < _cooldown)
+            return TimeoutRecoveryAction.None;
+
+        _recentTimeouts.Clear();
+        _lastRecoveryUtc = utcNow;
+
+        if (_lastSoftFlushUtc != DateTimeOffset.MinValue && utcNow - _lastSoftFlushUtc <= _escalationWindow)
+        {
+            _lastSoftFlushUtc = DateTimeOffset.MinValue;
+            return TimeoutRecoveryAction.HardRestart;
+        }
+
+        _lastSoftFlushUtc = utcNow;
+        return TimeoutRecoveryAction.SoftFlush;
+    }
+
+    public void Reset()
+    {
+        _recentTimeouts.Clear();
+        _lastRecoveryUtc = DateTimeOffset.MinValue;
+        _lastSoftFlushUtc = DateTimeOffset.MinValue;
+    }
 }

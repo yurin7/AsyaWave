@@ -1119,6 +1119,7 @@
                             ToolTip.Tip="从 GitHub Releases 检查 AsyaWave 新版本" />
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                    <Button Content="重置网络" Classes="sharp-btn" IsVisible="{Binding IsCoreRunning}" IsEnabled="{Binding !IsCoreBusy}" Command="{Binding ResetNetworkStackCommand}" ToolTip.Tip="清理僵死连接、刷新 DNS/FakeIP 缓存并重启内核（休眠唤醒或长时间运行卡顿时可一键恢复）" />
                     <Button Content="{Binding DownloadCoreButtonText}" Classes="sharp-btn" IsEnabled="{Binding !IsDownloadingCore}" Command="{Binding DownloadOfficialCoreCommand}" ToolTip.Tip="从官方仓库下载或更新所选通道的 Mihomo 内核" />
                     <Button Content="退出程序" Classes="sharp-btn" Command="{Binding RequestExplicitExitCommand}" ToolTip.Tip="彻底关闭内核并退出 AsyaWave (Ctrl+Q)" />
                     <Button Content="{Binding TxButtonText}" Classes="sharp-accent" IsEnabled="{Binding !IsCoreBusy}" Command="{Binding ToggleTransmitCommand}" />

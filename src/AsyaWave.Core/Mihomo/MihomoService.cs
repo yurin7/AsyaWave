@@ -619,6 +619,71 @@ public sealed class MihomoService : IDisposable
         catch { return false; }
     }
 
+    public async Task<bool> FlushCachesAsync(AppSettings settings, CancellationToken ct = default)
+    {
+        if (!IsRunning) return false;
+        bool anyOk = false;
+        foreach (var endpoint in new[] { "/cache/fakeip/flush", "/cache/dns/flush" })
+        {
+            try
+            {
+                using var quickCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                quickCts.CancelAfter(2500);
+                var url = $"http://{settings.ApiHost}:{settings.ApiPort}{endpoint}";
+                using var req = new HttpRequestMessage(HttpMethod.Post, url);
+                ApplyAuthHeader(req, settings);
+                using var resp = await _apiHttp.SendAsync(req, quickCts.Token).ConfigureAwait(false);
+                if (resp.IsSuccessStatusCode) anyOk = true;
+            }
+            catch
+            {
+                // Older Mihomo builds may not support /cache/dns/flush; ignore non-fatal errors
+            }
+        }
+        return anyOk;
+    }
+
+    public async Task<int> CloseConnectionsByProxyNamesAsync(
+        AppSettings settings,
+        IReadOnlyCollection<string> proxyNames,
+        CancellationToken ct = default)
+    {
+        if (!IsRunning || proxyNames.Count == 0) return 0;
+        var nameSet = new HashSet<string>(proxyNames, StringComparer.OrdinalIgnoreCase);
+        List<string> matchingIds = [];
+
+        try
+        {
+            using var quickCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            quickCts.CancelAfter(2500);
+            var url = $"http://{settings.ApiHost}:{settings.ApiPort}/connections";
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            ApplyAuthHeader(req, settings);
+            using var resp = await _apiHttp.SendAsync(req, quickCts.Token).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) return 0;
+
+            var json = await resp.Content.ReadAsStringAsync(quickCts.Token).ConfigureAwait(false);
+            var snapshot = ConnectionFilterEngine.ParseSnapshotJson(json);
+            foreach (var conn in snapshot.Connections)
+            {
+                if (conn.Chains.Any(ch => nameSet.Contains(ch)))
+                    matchingIds.Add(conn.Id);
+            }
+        }
+        catch
+        {
+            return 0;
+        }
+
+        int closed = 0;
+        foreach (var id in matchingIds)
+        {
+            if (await CloseConnectionAsync(settings, id, ct).ConfigureAwait(false))
+                closed++;
+        }
+        return closed;
+    }
+
     public async Task<bool> PatchModeAsync(AppSettings settings, string mode, CancellationToken ct = default)
     {
         if (!IsRunning) return false;

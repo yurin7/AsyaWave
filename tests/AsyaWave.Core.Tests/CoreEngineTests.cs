@@ -1964,8 +1964,9 @@ public class CoreEngineTests
 
         Assert.False(compiled.HasErrors);
         Assert.Contains("disable-keep-alive: false", compiled.Yaml);
-        Assert.Contains("keep-alive-idle: 15", compiled.Yaml);
+        Assert.Contains("keep-alive-idle: 60", compiled.Yaml);
         Assert.Contains("keep-alive-interval: 15", compiled.Yaml);
+        Assert.Contains("store-fake-ip: false", compiled.Yaml);
         Assert.DoesNotContain("*o0", compiled.Yaml);
         Assert.DoesNotContain("&o0", compiled.Yaml);
 
@@ -2102,6 +2103,51 @@ public class CoreEngineTests
             Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
             try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
         }
+    }
+
+    [Fact]
+    public void DialTimeoutRecoveryTracker_DetectsTimeoutBurstsRespectsCooldownAndEscalatesToHardRestart()
+    {
+        Assert.True(NetworkDiagnostics.IsDialTimeoutLogLine(
+            "time=\"2026-12-07T00:01:28+08:00\" level=warning msg=\"[TCP] dial JP (match RuleSet/meta-google) 127.0.0.1:63559(zen.exe) --> www.google.com:443 error: 45.192.242.44:54211 connect error: context deadline exceeded\""));
+        Assert.True(NetworkDiagnostics.IsDialTimeoutLogLine(
+            "level=warning msg=\"[TCP] dial HK --> example.com:443 error: read tcp: i/o timeout\""));
+        Assert.False(NetworkDiagnostics.IsDialTimeoutLogLine(
+            "level=info msg=\"[TCP] 127.0.0.1:57802 --> www.google.com:443 match RuleSet/meta-google using JP\""));
+
+        var tracker = new DialTimeoutRecoveryTracker(
+            burstThreshold: 4,
+            burstWindow: TimeSpan.FromSeconds(25),
+            cooldown: TimeSpan.FromSeconds(90),
+            escalationWindow: TimeSpan.FromMinutes(5));
+
+        var t0 = new DateTimeOffset(2026, 12, 7, 0, 0, 0, TimeSpan.Zero);
+
+        // First 3 timeouts stay below threshold
+        Assert.Equal(TimeoutRecoveryAction.None, tracker.RecordTimeout(t0));
+        Assert.Equal(TimeoutRecoveryAction.None, tracker.RecordTimeout(t0.AddSeconds(3)));
+        Assert.Equal(TimeoutRecoveryAction.None, tracker.RecordTimeout(t0.AddSeconds(6)));
+        // 4th timeout within 25s triggers SoftFlush
+        Assert.Equal(TimeoutRecoveryAction.SoftFlush, tracker.RecordTimeout(t0.AddSeconds(9)));
+
+        // Inside 90s cooldown, another burst does NOT re-trigger
+        for (int i = 0; i < 6; i++)
+            Assert.Equal(TimeoutRecoveryAction.None, tracker.RecordTimeout(t0.AddSeconds(20 + i)));
+
+        // After cooldown (still within 5m escalation window), a new burst escalates to HardRestart
+        var t2 = t0.AddSeconds(110);
+        Assert.Equal(TimeoutRecoveryAction.None, tracker.RecordTimeout(t2));
+        Assert.Equal(TimeoutRecoveryAction.None, tracker.RecordTimeout(t2.AddSeconds(1)));
+        Assert.Equal(TimeoutRecoveryAction.None, tracker.RecordTimeout(t2.AddSeconds(2)));
+        Assert.Equal(TimeoutRecoveryAction.HardRestart, tracker.RecordTimeout(t2.AddSeconds(3)));
+
+        // Reset clears escalation memory
+        tracker.Reset();
+        var t3 = t2.AddSeconds(120);
+        Assert.Equal(TimeoutRecoveryAction.None, tracker.RecordTimeout(t3));
+        Assert.Equal(TimeoutRecoveryAction.None, tracker.RecordTimeout(t3.AddSeconds(1)));
+        Assert.Equal(TimeoutRecoveryAction.None, tracker.RecordTimeout(t3.AddSeconds(2)));
+        Assert.Equal(TimeoutRecoveryAction.SoftFlush, tracker.RecordTimeout(t3.AddSeconds(3)));
     }
 
     private sealed class BlockingSingleThreadSyncContext : SynchronizationContext, IDisposable

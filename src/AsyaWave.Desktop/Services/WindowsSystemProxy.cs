@@ -316,3 +316,85 @@ public static partial class WindowsSystemProxy
         }
     }
 }
+
+/// <summary>
+/// Watches Windows Modern Standby (S0ix) and Classic Sleep/Hibernate resume notifications via powrprof.dll.
+/// Unlike WinForms SystemEvents.PowerModeChanged, PowerRegisterSuspendResumeNotification reliably receives
+/// Modern Standby (Event ID 506/507) wakeups on Windows 10/11 without needing a hidden Win32 window.
+/// </summary>
+public sealed class WindowsPowerResumeWatcher : IDisposable
+{
+    private const uint DeviceNotifyCallback = 2;
+    private const uint PbtApmResumeSuspend = 0x0007;
+    private const uint PbtApmResumeAutomatic = 0x0012;
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate uint DeviceNotifyCallbackRoutine(nint context, uint type, nint setting);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DeviceNotifySubscribeParameters
+    {
+        public nint Callback;
+        public nint Context;
+    }
+
+    [DllImport("powrprof.dll", SetLastError = false)]
+    private static extern uint PowerRegisterSuspendResumeNotification(
+        uint flags,
+        ref DeviceNotifySubscribeParameters recipient,
+        out nint registrationHandle);
+
+    [DllImport("powrprof.dll", SetLastError = false)]
+    private static extern uint PowerUnregisterSuspendResumeNotification(nint registrationHandle);
+
+    private readonly Action _onResume;
+    private readonly DeviceNotifyCallbackRoutine _callbackDelegate;
+    private nint _handle;
+    private int _disposed;
+
+    public WindowsPowerResumeWatcher(Action onResume)
+    {
+        _onResume = onResume;
+        _callbackDelegate = HandlePowerNotification;
+
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        try
+        {
+            var parameters = new DeviceNotifySubscribeParameters
+            {
+                Callback = Marshal.GetFunctionPointerForDelegate(_callbackDelegate),
+                Context = nint.Zero
+            };
+            if (PowerRegisterSuspendResumeNotification(DeviceNotifyCallback, ref parameters, out var handle) == 0)
+                _handle = handle;
+        }
+        catch
+        {
+            _handle = nint.Zero;
+        }
+    }
+
+    private uint HandlePowerNotification(nint context, uint type, nint setting)
+    {
+        if (Volatile.Read(ref _disposed) == 0 &&
+            (type == PbtApmResumeAutomatic || type == PbtApmResumeSuspend))
+        {
+            try { _onResume(); } catch { /* isolate native callback */ }
+        }
+        return 0;
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
+        var h = Interlocked.Exchange(ref _handle, nint.Zero);
+        if (h != nint.Zero)
+        {
+            try { PowerUnregisterSuspendResumeNotification(h); } catch { /* ignore */ }
+        }
+    }
+}

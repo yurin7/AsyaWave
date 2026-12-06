@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Net.NetworkInformation;
 using System.Reflection;
 using AsyaWave.Core.Compiler;
 using AsyaWave.Core.Mihomo;
@@ -38,6 +39,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly object _toastLock = new();
     private readonly object _logLock = new();
     private readonly object _testStateLock = new();
+    private readonly object _recoveryLock = new();
+    private readonly DialTimeoutRecoveryTracker _timeoutRecovery = new();
+    private CancellationTokenSource? _recoveryDebounceCts;
+    private WindowsPowerResumeWatcher? _powerResumeWatcher;
+    private string _lastPhysicalNetSig = string.Empty;
+    private bool _systemNetworkHooksRegistered;
     private readonly HashSet<string> _testingNodeIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _syncingSubIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, CancellationTokenSource> _nodeFlashCts = new(StringComparer.OrdinalIgnoreCase);
@@ -669,6 +676,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             _ = ProbeCoreAsync();
             StartSystemProxyGuardLoop();
+            RegisterSystemPowerAndNetworkHooks();
         }
     }
 
@@ -2170,6 +2178,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
+        var prevMemberId = grp.SelectedMemberId;
         grp.SelectedMemberId = chip.MemberId;
         _repo.Save(_ws);
 
@@ -2188,6 +2197,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _lastCompiled.EntityIdToMihomoName.TryGetValue(chip.MemberId, out var mName))
         {
             await _mihomo.SelectGroupProxyAsync(_ws.Settings, gName, mName);
+            if (!string.Equals(prevMemberId, chip.MemberId, StringComparison.OrdinalIgnoreCase))
+            {
+                // Close stalled/old connections pinned to the previous node so browsers switch immediately
+                var closeTargets = new List<string> { gName };
+                if (!string.IsNullOrWhiteSpace(prevMemberId) &&
+                    _lastCompiled.RelayChainProxyNamesByGroupId.TryGetValue(prevMemberId, out var prevChain))
+                {
+                    closeTargets.AddRange(prevChain);
+                }
+                _ = _mihomo.CloseConnectionsByProxyNamesAsync(_ws.Settings, closeTargets);
+            }
         }
 
         ShowToast($"「{grp.Name}」当前选中 → {chip.Label}");
@@ -3251,6 +3271,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         _ = Task.Run(async () =>
         {
+            var lastTickUtc = DateTimeOffset.UtcNow;
             try
             {
                 while (!ct.IsCancellationRequested)
@@ -3258,6 +3279,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     await Task.Delay(5000, ct).ConfigureAwait(false);
                     if (ct.IsCancellationRequested || Interlocked.CompareExchange(ref _disposed, 0, 0) != 0)
                         break;
+
+                    var nowUtc = DateTimeOffset.UtcNow;
+                    var elapsed = nowUtc - lastTickUtc;
+                    lastTickUtc = nowUtc;
+
+                    // Belt-and-suspenders standby detection: if a 5s timer took >30s wall-clock, Windows slept/froze
+                    if (elapsed > TimeSpan.FromSeconds(30) &&
+                        (IsCoreRunning || _mihomo.IsRunning) &&
+                        !IsCoreBusy &&
+                        !_isIntentionalStopOrRestart)
+                    {
+                        ScheduleSystemNetworkRecovery("检测到系统休眠/挂起恢复", forceRestartTun: true);
+                    }
 
                     if ((IsCoreRunning || _mihomo.IsRunning) &&
                         SystemProxyEnabled &&
@@ -4209,6 +4243,220 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             _ = Task.Delay(150).ContinueWith(_ => PostUi(FlushLogsToUi));
         }
+
+        if (!_isTestMode &&
+            IsCoreRunning &&
+            !IsCoreBusy &&
+            !_isIntentionalStopOrRestart &&
+            NetworkDiagnostics.IsDialTimeoutLogLine(line))
+        {
+            TimeoutRecoveryAction action;
+            lock (_recoveryLock)
+                action = _timeoutRecovery.RecordTimeout(DateTimeOffset.UtcNow);
+
+            if (action == TimeoutRecoveryAction.SoftFlush)
+            {
+                _ = PerformSoftNetworkRecoveryAsync("检测到连续连接超时");
+            }
+            else if (action == TimeoutRecoveryAction.HardRestart)
+            {
+                _ = PerformFullNetworkRecoveryAsync("连续超时未缓解，自动重建内核与路由", forceRestart: true);
+            }
+        }
+    }
+
+    [RelayCommand]
+    public async Task ResetNetworkStackAsync()
+    {
+        if (!IsCoreRunning && !_mihomo.IsRunning)
+        {
+            ShowToast("内核尚未启动，请先点击「启动代理」", "info");
+            return;
+        }
+        await PerformFullNetworkRecoveryAsync("手动重置网络与连接栈", forceRestart: true, showUserToast: true);
+    }
+
+    private void RegisterSystemPowerAndNetworkHooks()
+    {
+        if (!OperatingSystem.IsWindows() || _systemNetworkHooksRegistered)
+            return;
+
+        try
+        {
+            _lastPhysicalNetSig = NetworkDiagnostics.GetPhysicalNetworkSignature("AsyaWave");
+            _powerResumeWatcher = new WindowsPowerResumeWatcher(() =>
+            {
+                if (Interlocked.CompareExchange(ref _disposed, 0, 0) == 0)
+                    ScheduleSystemNetworkRecovery("系统从休眠/新型待机唤醒", forceRestartTun: true);
+            });
+            NetworkChange.NetworkAddressChanged += OnNetworkEnvironmentChanged;
+            NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
+            _systemNetworkHooksRegistered = true;
+        }
+        catch
+        {
+            // Non-fatal on restricted environments
+        }
+    }
+
+    private void UnregisterSystemPowerAndNetworkHooks()
+    {
+        if (!OperatingSystem.IsWindows() || !_systemNetworkHooksRegistered)
+            return;
+
+        try
+        {
+            _powerResumeWatcher?.Dispose();
+            _powerResumeWatcher = null;
+            NetworkChange.NetworkAddressChanged -= OnNetworkEnvironmentChanged;
+            NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged;
+            _systemNetworkHooksRegistered = false;
+        }
+        catch
+        {
+            // Ignore shutdown errors
+        }
+    }
+
+    private void OnNetworkAvailabilityChanged(object? sender, NetworkAvailabilityEventArgs e)
+    {
+        if (!e.IsAvailable || Interlocked.CompareExchange(ref _disposed, 0, 0) != 0)
+            return;
+
+        ScheduleSystemNetworkRecovery("网络连接重新恢复", forceRestartTun: true);
+    }
+
+    private void OnNetworkEnvironmentChanged(object? sender, EventArgs e)
+    {
+        if (Interlocked.CompareExchange(ref _disposed, 0, 0) != 0)
+            return;
+
+        ScheduleSystemNetworkRecovery("物理网络接口变化", forceRestartTun: false);
+    }
+
+    private void ScheduleSystemNetworkRecovery(string reason, bool forceRestartTun)
+    {
+        if (!IsCoreRunning || IsCoreBusy || _isIntentionalStopOrRestart)
+            return;
+
+        CancellationToken ct;
+        lock (_recoveryLock)
+        {
+            try { _recoveryDebounceCts?.Cancel(); } catch { /* ignore */ }
+            _recoveryDebounceCts?.Dispose();
+            _recoveryDebounceCts = new CancellationTokenSource();
+            ct = _recoveryDebounceCts.Token;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(2500, ct).ConfigureAwait(false);
+                if (ct.IsCancellationRequested || Interlocked.CompareExchange(ref _disposed, 0, 0) != 0)
+                    return;
+
+                // Wait briefly for a physical NIC with gateway to come up after wake/reconnect
+                string newSig = NetworkDiagnostics.GetPhysicalNetworkSignature("AsyaWave");
+                for (int i = 0; i < 4 && string.IsNullOrEmpty(newSig); i++)
+                {
+                    await Task.Delay(1200, ct).ConfigureAwait(false);
+                    newSig = NetworkDiagnostics.GetPhysicalNetworkSignature("AsyaWave");
+                }
+
+                if (string.IsNullOrEmpty(newSig))
+                    return;
+
+                bool sigChanged = !string.Equals(newSig, _lastPhysicalNetSig, StringComparison.Ordinal);
+                _lastPhysicalNetSig = newSig;
+
+                // For generic NetworkAddressChanged, ignore no-op/virtual-only events (such as AsyaWave TUN itself)
+                if (!forceRestartTun && !sigChanged)
+                    return;
+
+                bool shouldRestart = IsTunEnabled && (forceRestartTun || sigChanged);
+                await PerformFullNetworkRecoveryAsync(reason, forceRestart: shouldRestart, showUserToast: false).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // Superseded by newer event or disposed
+            }
+            catch
+            {
+                // Isolate background OS event recovery
+            }
+        }, ct);
+    }
+
+    private async Task PerformSoftNetworkRecoveryAsync(string reason)
+    {
+        if (!IsCoreRunning || IsCoreBusy || _isIntentionalStopOrRestart)
+            return;
+
+        try
+        {
+            OnCoreLogReceived($"[RECOVERY] {reason}，正在自动刷新 DNS/FakeIP 缓存并清理僵死连接...");
+            await _mihomo.FlushCachesAsync(_ws.Settings).ConfigureAwait(false);
+            await _mihomo.CloseAllConnectionsAsync(_ws.Settings).ConfigureAwait(false);
+            if (!_isTestMode)
+                await Task.Run(WindowsSystemProxy.FlushDnsCache).ConfigureAwait(false);
+            OnCoreLogReceived("[RECOVERY] 缓存刷新与僵死连接清理完成。");
+        }
+        catch
+        {
+            // Non-fatal
+        }
+    }
+
+    private async Task PerformFullNetworkRecoveryAsync(string reason, bool forceRestart, bool showUserToast = false)
+    {
+        if (IsCoreBusy || _isIntentionalStopOrRestart || (!IsCoreRunning && !_mihomo.IsRunning))
+            return;
+
+        await InvokeUiAsync(async () =>
+        {
+            if (IsCoreBusy || _isIntentionalStopOrRestart || (!IsCoreRunning && !_mihomo.IsRunning))
+                return;
+
+            IsCoreBusy = true;
+            _isIntentionalStopOrRestart = true;
+            try
+            {
+                OnCoreLogReceived($"[RECOVERY] {reason}，正在重置连接栈与路由...");
+                await _mihomo.FlushCachesAsync(_ws.Settings);
+                await _mihomo.CloseAllConnectionsAsync(_ws.Settings);
+
+                var (ok, msg) = await _mihomo.ApplyAndStartOrReloadAsync(_ws, forceRestart: forceRestart);
+                if (ok)
+                {
+                    lock (_recoveryLock)
+                        _timeoutRecovery.Reset();
+
+                    if (!_isTestMode)
+                    {
+                        if (SystemProxyEnabled)
+                            WindowsSystemProxy.SetSystemProxy(true, _ws.Settings.MixedPort, _ws.Settings.SystemProxyBypass);
+                        await Task.Run(WindowsSystemProxy.FlushDnsCache);
+                        _lastPhysicalNetSig = NetworkDiagnostics.GetPhysicalNetworkSignature("AsyaWave");
+                    }
+
+                    OnCoreLogReceived($"[RECOVERY] 自动恢复完成（{(forceRestart ? "已重启内核" : "已热重载")}）。");
+                    if (showUserToast)
+                        ShowToast("已清理僵死连接并重置网络路由", "ok");
+                }
+                else
+                {
+                    OnCoreLogReceived($"[RECOVERY] 恢复失败：{msg}");
+                    if (showUserToast)
+                        ShowToast($"重置网络失败：{msg}", "error");
+                }
+            }
+            finally
+            {
+                _isIntentionalStopOrRestart = false;
+                IsCoreBusy = false;
+            }
+        });
     }
 
     private void FlushLogsToUi()
@@ -5342,6 +5590,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try { _proxyGuardCts?.Cancel(); } catch { /* ignore */ }
         _proxyGuardCts?.Dispose();
         _proxyGuardCts = null;
+
+        lock (_recoveryLock)
+        {
+            try { _recoveryDebounceCts?.Cancel(); } catch { /* ignore */ }
+            _recoveryDebounceCts?.Dispose();
+            _recoveryDebounceCts = null;
+        }
+        UnregisterSystemPowerAndNetworkHooks();
 
         lock (_testStateLock)
         {
