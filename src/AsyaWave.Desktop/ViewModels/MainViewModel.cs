@@ -520,6 +520,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _onlinePresetTargetId = "";
     [ObservableProperty] private RuleTargetRailItem? _selectedOnlinePresetTarget;
     private readonly HashSet<string> _selectedOnlinePresetIds = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _removedOnlinePresetIds = new(StringComparer.OrdinalIgnoreCase);
     public IReadOnlyList<string> OnlineCustomBehaviorOptions { get; } = ["AUTO", "DOMAIN", "IPCIDR", "CLASSICAL"];
     public ObservableCollection<SelectablePickerItem> OnlinePresetItems { get; } = [];
     public string OnlineMetaTabLabel => $"MetaCubeX .MRS ({RulePresetCatalog.OnlinePresets.Count(p => p.SourceGroup == "MetaCubeX .MRS")})";
@@ -545,14 +546,27 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         get
         {
+            var addCount = _selectedOnlinePresetIds.Count;
+            var removeCount = _removedOnlinePresetIds.Count;
             var hasCustom = !string.IsNullOrWhiteSpace(OnlineCustomUrl);
-            if (_selectedOnlinePresetIds.Count > 0 && hasCustom)
-                return $"已选 {_selectedOnlinePresetIds.Count} 个内置 + 1 个自定义";
-            if (_selectedOnlinePresetIds.Count > 0)
-                return $"已跨源勾选 {_selectedOnlinePresetIds.Count} 个规则集";
-            if (hasCustom)
-                return "自定义 URL 已就绪";
-            return "可跨标签页多选，已添加项已自动勾选";
+            var parts = new List<string>();
+            if (addCount > 0) parts.Add($"新增 {addCount} 个");
+            if (hasCustom) parts.Add("自定义 URL");
+            if (removeCount > 0) parts.Add($"移除 {removeCount} 个");
+            if (parts.Count > 0)
+                return $"即将生效：{string.Join(" · ", parts)}";
+            return "点击勾选添加，再次点击已添加项可取消移除";
+        }
+    }
+    public string OnlineConfirmButtonText
+    {
+        get
+        {
+            var hasAdd = _selectedOnlinePresetIds.Count > 0 || !string.IsNullOrWhiteSpace(OnlineCustomUrl);
+            var hasRemove = _removedOnlinePresetIds.Count > 0;
+            if (hasRemove && !hasAdd) return "保存移除";
+            if (hasRemove && hasAdd) return "应用并拉取缓存";
+            return "导入并拉取缓存";
         }
     }
 
@@ -566,6 +580,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnOnlineCustomUrlChanged(string value)
     {
         OnPropertyChanged(nameof(OnlineImportSelectionSummary));
+        OnPropertyChanged(nameof(OnlineConfirmButtonText));
         OnPropertyChanged(nameof(OnlineCustomTabLabel));
     }
     partial void OnSelectedOnlinePresetTargetChanged(RuleTargetRailItem? value)
@@ -574,13 +589,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             OnlinePresetTargetId = value.Id;
     }
 
-    private void NotifyOnlinePresetSelectionSummary() => OnPropertyChanged(nameof(OnlineImportSelectionSummary));
+    private void NotifyOnlinePresetSelectionSummary()
+    {
+        OnPropertyChanged(nameof(OnlineImportSelectionSummary));
+        OnPropertyChanged(nameof(OnlineConfirmButtonText));
+    }
 
     // 7. GEO Categorized Importer Modal (GEOSITE / GEOIP)
     [ObservableProperty] private bool _isGeoModalOpen;
     [ObservableProperty] private string _geoCategoryFilter = "ALL";
     [ObservableProperty] private string _geoCustomCode = string.Empty;
     [ObservableProperty] private string _geoTargetId = "";
+    private readonly HashSet<string> _selectedGeoKeys = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _removedGeoKeys = new(StringComparer.OrdinalIgnoreCase);
     public ObservableCollection<SelectablePickerItem> GeoPresetItems { get; } = [];
 
     // 8. Group "Add Existing Rules" Picker Modal + Global Exit Picker Modal
@@ -2399,16 +2420,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void ConfirmMemberPicker()
     {
         var grp = _ws.Groups.FirstOrDefault(g => g.Id == MemberPickerGroupId);
-        var picked = MemberPickerItems.Where(i => i.IsSelected && !i.AlreadyAdded).ToList();
+        var added = MemberPickerItems.Where(i => i.IsSelected && !i.AlreadyAdded).ToList();
+        var removed = MemberPickerItems.Where(i => !i.IsSelected && i.AlreadyAdded).ToList();
         IsMemberPickerOpen = false;
-        if (grp is null || picked.Count == 0) return;
+        if (grp is null || (added.Count == 0 && removed.Count == 0)) return;
 
         PushUndoPoint();
         bool hadNoProxyBefore = grp.Type == ProxyGroupType.Select &&
             !grp.MemberIds.Any(id => id is not ("DIRECT" or "REJECT"));
         string? firstNonBuiltinPicked = null;
 
-        foreach (var item in picked)
+        foreach (var item in removed)
+            grp.MemberIds.RemoveAll(id => string.Equals(id, item.Id, StringComparison.OrdinalIgnoreCase));
+
+        foreach (var item in added)
         {
             if (!grp.MemberIds.Contains(item.Id))
             {
@@ -2417,17 +2442,31 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     firstNonBuiltinPicked = item.Id;
             }
         }
-        if (grp.Type == ProxyGroupType.Select && firstNonBuiltinPicked is not null &&
-            (string.IsNullOrEmpty(grp.SelectedMemberId) ||
-             (hadNoProxyBefore && grp.SelectedMemberId is "DIRECT" or "REJECT")))
+
+        if (grp.Type == ProxyGroupType.Select)
         {
-            grp.SelectedMemberId = firstNonBuiltinPicked;
+            if (!string.IsNullOrEmpty(grp.SelectedMemberId) && !grp.MemberIds.Contains(grp.SelectedMemberId))
+                grp.SelectedMemberId = null;
+
+            if (firstNonBuiltinPicked is not null &&
+                (string.IsNullOrEmpty(grp.SelectedMemberId) ||
+                 (hadNoProxyBefore && grp.SelectedMemberId is "DIRECT" or "REJECT")))
+            {
+                grp.SelectedMemberId = firstNonBuiltinPicked;
+            }
+            else if (string.IsNullOrEmpty(grp.SelectedMemberId))
+            {
+                grp.SelectedMemberId = grp.MemberIds.FirstOrDefault();
+            }
         }
-        else if (grp.Type == ProxyGroupType.Select && string.IsNullOrEmpty(grp.SelectedMemberId))
+
+        var msg = (added.Count, removed.Count) switch
         {
-            grp.SelectedMemberId = grp.MemberIds.FirstOrDefault();
-        }
-        CommitMutation($"已加入 {picked.Count} 项至「{grp.Name}」");
+            (> 0, > 0) => $"已更新「{grp.Name}」：新增 {added.Count} 项，移出 {removed.Count} 项",
+            (> 0, 0) => $"已加入 {added.Count} 项至「{grp.Name}」",
+            _ => $"已从「{grp.Name}」移出 {removed.Count} 项"
+        };
+        CommitMutation(msg);
     }
 
     public void RememberGroupRulesExpanded(string targetId, bool expanded) =>
@@ -2708,12 +2747,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         CommitMutation($"已将 {picked.Count} 条规则挂至「{ResolveEntityName(ExistingRulePickerTargetId)}」");
     }
 
-    // Online RuleSet Presets Modal (MetaCubeX .mrs / Loyalsoldier / ACL4SSR + Custom URL)
+    // Online RuleSet Presets Modal (6 Built-in Sources + Dedicated Custom URL Tab)
     [RelayCommand]
     public void OpenOnlinePresetModal()
     {
         RefreshRuleFormTargets();
         _selectedOnlinePresetIds.Clear();
+        _removedOnlinePresetIds.Clear();
         OnlinePresetSearchQuery = string.Empty;
         OnlineCustomUrl = string.Empty;
         OnlineCustomName = string.Empty;
@@ -2765,11 +2805,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         foreach (var item in OnlinePresetItems)
         {
-            if (item.AlreadyAdded) continue;
-            if (item.IsSelected)
-                _selectedOnlinePresetIds.Add(item.Id);
+            if (item.AlreadyAdded)
+            {
+                if (!item.IsSelected)
+                    _removedOnlinePresetIds.Add(item.Id);
+                else
+                    _removedOnlinePresetIds.Remove(item.Id);
+            }
             else
-                _selectedOnlinePresetIds.Remove(item.Id);
+            {
+                if (item.IsSelected)
+                    _selectedOnlinePresetIds.Add(item.Id);
+                else
+                    _selectedOnlinePresetIds.Remove(item.Id);
+            }
         }
     }
 
@@ -2805,16 +2854,28 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Badge = $"{p.Behavior.ToString().ToUpperInvariant()} · {p.Format.ToString().ToUpperInvariant()}",
                 Section = p.SourceGroup,
                 AlreadyAdded = alreadyAdded,
-                IsSelected = alreadyAdded || _selectedOnlinePresetIds.Contains(p.Id)
+                IsSelected = alreadyAdded
+                    ? !_removedOnlinePresetIds.Contains(p.Id)
+                    : _selectedOnlinePresetIds.Contains(p.Id)
             };
             item.PropertyChanged += (_, args) =>
             {
-                if (args.PropertyName == nameof(SelectablePickerItem.IsSelected) && !item.AlreadyAdded)
+                if (args.PropertyName == nameof(SelectablePickerItem.IsSelected))
                 {
-                    if (item.IsSelected)
-                        _selectedOnlinePresetIds.Add(item.Id);
+                    if (item.AlreadyAdded)
+                    {
+                        if (!item.IsSelected)
+                            _removedOnlinePresetIds.Add(item.Id);
+                        else
+                            _removedOnlinePresetIds.Remove(item.Id);
+                    }
                     else
-                        _selectedOnlinePresetIds.Remove(item.Id);
+                    {
+                        if (item.IsSelected)
+                            _selectedOnlinePresetIds.Add(item.Id);
+                        else
+                            _selectedOnlinePresetIds.Remove(item.Id);
+                    }
                     NotifyOnlinePresetSelectionSummary();
                 }
             };
@@ -2830,6 +2891,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var chosenIds = _selectedOnlinePresetIds
             .Where(id => !existingIds.Contains(id))
             .ToList();
+        var removedIds = _removedOnlinePresetIds
+            .Where(id => existingIds.Contains(id))
+            .ToList();
         var customUrl = OnlineCustomUrl.Trim();
         var customName = OnlineCustomName.Trim();
         var customBehaviorKey = OnlineCustomBehavior;
@@ -2837,10 +2901,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ?? (string.IsNullOrWhiteSpace(OnlinePresetTargetId) ? _ws.Settings.DefaultGroupId : OnlinePresetTargetId);
         IsOnlinePresetModalOpen = false;
 
-        if (chosenIds.Count == 0 && string.IsNullOrWhiteSpace(customUrl)) return;
+        if (chosenIds.Count == 0 && removedIds.Count == 0 && string.IsNullOrWhiteSpace(customUrl)) return;
 
         PushUndoPoint();
         var addedSources = new List<RuleSetSource>();
+
+        foreach (var rid in removedIds)
+        {
+            _ws.Rules.RemoveAll(r => r.Kind == RuleKind.RuleSet && string.Equals(r.Value, rid, StringComparison.OrdinalIgnoreCase));
+            _ws.RuleSets.RemoveAll(rs => string.Equals(rs.Id, rid, StringComparison.OrdinalIgnoreCase));
+        }
 
         foreach (var presetId in chosenIds)
         {
@@ -2909,7 +2979,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         _selectedOnlinePresetIds.Clear();
-        CommitMutation($"已导入 {addedSources.Count} 个在线规则集，正在后台拉取缓存...");
+        _removedOnlinePresetIds.Clear();
+
+        if (addedSources.Count == 0)
+        {
+            CommitMutation($"已移除 {removedIds.Count} 个在线规则集");
+            return;
+        }
+
+        var summary = removedIds.Count > 0
+            ? $"已新增 {addedSources.Count} 个、移除 {removedIds.Count} 个在线规则集，正在后台拉取缓存..."
+            : $"已导入 {addedSources.Count} 个在线规则集，正在后台拉取缓存...";
+        CommitMutation(summary);
 
         // Kick off online cache fetch right away
         await RefreshRuleSetsAsync(addedSources);
@@ -2969,6 +3050,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void OpenGeoModal()
     {
         RefreshRuleFormTargets();
+        _selectedGeoKeys.Clear();
+        _removedGeoKeys.Clear();
         GeoTargetId = _ws.Settings.DefaultGroupId;
         GeoCustomCode = string.Empty;
         GeoCategoryFilter = "ALL";
@@ -2979,12 +3062,31 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public void SetGeoCategoryFilter(string cat)
     {
+        SyncVisibleGeoSelections();
         GeoCategoryFilter = cat;
         RebuildGeoPresetList();
     }
 
+    private void SyncVisibleGeoSelections()
+    {
+        foreach (var item in GeoPresetItems)
+        {
+            if (item.AlreadyAdded)
+            {
+                if (!item.IsSelected) _removedGeoKeys.Add(item.Id);
+                else _removedGeoKeys.Remove(item.Id);
+            }
+            else
+            {
+                if (item.IsSelected) _selectedGeoKeys.Add(item.Id);
+                else _selectedGeoKeys.Remove(item.Id);
+            }
+        }
+    }
+
     private void RebuildGeoPresetList()
     {
+        SyncVisibleGeoSelections();
         var existing = new HashSet<string>(
             _ws.Rules.Where(r => r.Kind is RuleKind.GeoSite or RuleKind.GeoIp)
                 .Select(r => $"{r.Kind}:{r.Value}"),
@@ -2997,7 +3099,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 continue;
             var key = $"{p.Kind}:{p.Code}";
             bool alreadyAdded = existing.Contains(key);
-            GeoPresetItems.Add(new SelectablePickerItem
+            var item = new SelectablePickerItem
             {
                 Id = key,
                 Title = p.Label,
@@ -3006,25 +3108,59 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Section = p.Category,
                 AlreadyAdded = alreadyAdded,
                 IsSelected = alreadyAdded
-            });
+                    ? !_removedGeoKeys.Contains(key)
+                    : _selectedGeoKeys.Contains(key)
+            };
+            item.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(SelectablePickerItem.IsSelected))
+                {
+                    if (item.AlreadyAdded)
+                    {
+                        if (!item.IsSelected) _removedGeoKeys.Add(item.Id);
+                        else _removedGeoKeys.Remove(item.Id);
+                    }
+                    else
+                    {
+                        if (item.IsSelected) _selectedGeoKeys.Add(item.Id);
+                        else _selectedGeoKeys.Remove(item.Id);
+                    }
+                }
+            };
+            GeoPresetItems.Add(item);
         }
     }
 
     [RelayCommand]
     public void ConfirmGeoPresets()
     {
-        var chosen = GeoPresetItems.Where(i => i.IsSelected && !i.AlreadyAdded).ToList();
+        SyncVisibleGeoSelections();
+        var existing = new HashSet<string>(
+            _ws.Rules.Where(r => r.Kind is RuleKind.GeoSite or RuleKind.GeoIp)
+                .Select(r => $"{r.Kind}:{r.Value}"),
+            StringComparer.OrdinalIgnoreCase);
+        var chosenKeys = _selectedGeoKeys.Where(k => !existing.Contains(k)).ToList();
+        var removedKeys = _removedGeoKeys.Where(k => existing.Contains(k)).ToList();
         var custom = GeoCustomCode.Trim().ToLowerInvariant();
         IsGeoModalOpen = false;
-        if (chosen.Count == 0 && string.IsNullOrWhiteSpace(custom)) return;
+        if (chosenKeys.Count == 0 && removedKeys.Count == 0 && string.IsNullOrWhiteSpace(custom)) return;
 
         PushUndoPoint();
         var fallbackTarget = string.IsNullOrWhiteSpace(GeoTargetId) ? _ws.Settings.DefaultGroupId : GeoTargetId;
         int added = 0;
+        int removed = 0;
 
-        foreach (var item in chosen)
+        if (removedKeys.Count > 0)
         {
-            var preset = RulePresetCatalog.GeoPresets.FirstOrDefault(p => $"{p.Kind}:{p.Code}" == item.Id);
+            var removeSet = new HashSet<string>(removedKeys, StringComparer.OrdinalIgnoreCase);
+            removed = _ws.Rules.RemoveAll(r =>
+                r.Kind is RuleKind.GeoSite or RuleKind.GeoIp &&
+                removeSet.Contains($"{r.Kind}:{r.Value}"));
+        }
+
+        foreach (var key in chosenKeys)
+        {
+            var preset = RulePresetCatalog.GeoPresets.FirstOrDefault(p => string.Equals($"{p.Kind}:{p.Code}", key, StringComparison.OrdinalIgnoreCase));
             if (preset is null) continue;
             string target = preset.DefaultTargetHint == "@proxy" ? fallbackTarget : preset.DefaultTargetHint;
             _ws.Rules.Add(new RuleChip
@@ -3052,7 +3188,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             added++;
         }
 
-        CommitMutation($"已添加 {added} 条 GEO 离线规则");
+        _selectedGeoKeys.Clear();
+        _removedGeoKeys.Clear();
+
+        var msg = (added, removed) switch
+        {
+            (> 0, > 0) => $"已新增 {added} 条、移除 {removed} 条 GEO 离线规则",
+            (> 0, 0) => $"已添加 {added} 条 GEO 离线规则",
+            _ => $"已移除 {removed} 条 GEO 离线规则"
+        };
+        CommitMutation(msg);
     }
 
     [RelayCommand]

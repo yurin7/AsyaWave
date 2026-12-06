@@ -1977,7 +1977,7 @@ public class CoreEngineTests
     }
 
     [Fact]
-    public void OnlinePresetModal_SeparatesBuiltInSourcesPreservesCrossTabSelectionsAndSupportsCustomUrl()
+    public async Task OnlinePresetModal_SeparatesBuiltInSourcesPreservesCrossTabSelectionsAndSupportsCustomUrl()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"asyawave_online_preset_{Guid.NewGuid():N}");
         try
@@ -2002,18 +2002,29 @@ public class CoreEngineTests
             Assert.NotEmpty(vm.OnlinePresetItems);
             Assert.All(vm.OnlinePresetItems, item => Assert.Equal("MetaCubeX .MRS", item.Section));
 
-            // Already-added rules must be visibly checked (IsSelected = true), disabled, and not counted as newly selected
+            // Already-added rules must be visibly checked AND directly interactive (clicking unchecks to remove!)
             var alreadyAddedAds = vm.OnlinePresetItems.First(p => p.Id == "rs-meta-ads");
             Assert.True(alreadyAddedAds.AlreadyAdded);
             Assert.True(alreadyAddedAds.IsSelected);
-            Assert.False(alreadyAddedAds.IsEnabled);
+            Assert.True(alreadyAddedAds.IsEnabled);
+            Assert.True(alreadyAddedAds.IsActiveAlreadyAdded);
             Assert.False(alreadyAddedAds.IsNewlySelected);
+            Assert.False(alreadyAddedAds.IsPendingRemoval);
             Assert.Equal("✓ 已添加", alreadyAddedAds.StatusTag);
+
+            // Unchecking an already-added rule marks it for removal and persists across tab switches
+            alreadyAddedAds.IsSelected = false;
+            Assert.True(alreadyAddedAds.IsPendingRemoval);
+            Assert.False(alreadyAddedAds.IsActiveAlreadyAdded);
+            Assert.Equal("待移除", alreadyAddedAds.StatusTag);
+            Assert.Equal("保存移除", vm.OnlineConfirmButtonText);
 
             var netflixMeta = vm.OnlinePresetItems.First(p => p.Id == "rs-meta-netflix" && !p.AlreadyAdded);
             Assert.False(netflixMeta.IsSelected);
             netflixMeta.IsSelected = true;
             Assert.True(netflixMeta.IsNewlySelected);
+            Assert.Equal("+ 待添加", netflixMeta.StatusTag);
+            Assert.Equal("应用并拉取缓存", vm.OnlineConfirmButtonText);
 
             vm.SetOnlinePresetFilter("BlackMatrix7");
             Assert.All(vm.OnlinePresetItems, item => Assert.Equal("BlackMatrix7", item.Section));
@@ -2051,20 +2062,40 @@ public class CoreEngineTests
 
             vm.SetOnlinePresetFilter("MetaCubeX .MRS");
             Assert.True(vm.OnlinePresetItems.First(p => p.Id == "rs-meta-netflix").IsSelected);
-            Assert.True(vm.OnlinePresetItems.First(p => p.Id == "rs-meta-ads").IsSelected);
+            Assert.False(vm.OnlinePresetItems.First(p => p.Id == "rs-meta-ads").IsSelected);
 
-            // Geo & Member pickers also show already-added items checked
+            // Re-open clean modal and test pure removal on confirm (no network fetch needed)
+            vm.OpenOnlinePresetModal();
+            var adsToRemove = vm.OnlinePresetItems.First(p => p.Id == "rs-meta-ads");
+            adsToRemove.IsSelected = false;
+            await vm.ConfirmOnlinePresetsAsync();
+            Assert.DoesNotContain(vm.CurrentSnapshotForTest.RuleSets, rs => rs.Id == "rs-meta-ads");
+            Assert.DoesNotContain(vm.CurrentSnapshotForTest.Rules, r => r.Kind == RuleKind.RuleSet && r.Value == "rs-meta-ads");
+
+            // Geo picker: already-added items are checked & interactive; unchecking removes them on confirm
             vm.OpenGeoModal();
             var geoAdded = vm.GeoPresetItems.First(i => i.AlreadyAdded);
             Assert.True(geoAdded.IsSelected);
-            Assert.False(geoAdded.IsEnabled);
-            Assert.False(geoAdded.IsNewlySelected);
+            Assert.True(geoAdded.IsEnabled);
+            Assert.True(geoAdded.IsActiveAlreadyAdded);
+            geoAdded.IsSelected = false;
+            Assert.True(geoAdded.IsPendingRemoval);
+            vm.SetGeoCategoryFilter("AI");
+            vm.SetGeoCategoryFilter("ALL");
+            Assert.False(vm.GeoPresetItems.First(i => i.Id == geoAdded.Id).IsSelected);
+            vm.ConfirmGeoPresets();
+            Assert.DoesNotContain(vm.CurrentSnapshotForTest.Rules, r => $"{r.Kind}:{r.Value}" == geoAdded.Id);
 
+            // Member picker: already-added items are checked & interactive; unchecking removes them on confirm
             vm.OpenMemberPicker("g-default");
             var memberAdded = vm.MemberPickerItems.First(i => i.AlreadyAdded);
             Assert.True(memberAdded.IsSelected);
-            Assert.False(memberAdded.IsEnabled);
-            Assert.False(memberAdded.IsNewlySelected);
+            Assert.True(memberAdded.IsEnabled);
+            memberAdded.IsSelected = false;
+            Assert.True(memberAdded.IsPendingRemoval);
+            vm.ConfirmMemberPicker();
+            var updatedDefault = vm.CurrentSnapshotForTest.Groups.First(g => g.Id == "g-default");
+            Assert.DoesNotContain(memberAdded.Id, updatedDefault.MemberIds);
         }
         finally
         {

@@ -307,13 +307,25 @@ public sealed partial class SelectablePickerItem : ObservableObject
     public required string Badge { get; init; }
     public required string Section { get; init; }
     public bool AlreadyAdded { get; init; }
-    public bool IsEnabled => !AlreadyAdded;
+    public bool IsEnabled => true;
     public bool IsNewlySelected => IsSelected && !AlreadyAdded;
-    public string StatusTag => AlreadyAdded ? "✓ 已添加" : Badge;
+    public bool IsActiveAlreadyAdded => AlreadyAdded && IsSelected;
+    public bool IsPendingRemoval => AlreadyAdded && !IsSelected;
+    public string StatusTag =>
+        IsPendingRemoval ? "待移除" :
+        IsActiveAlreadyAdded ? "✓ 已添加" :
+        IsNewlySelected ? "+ 待添加" :
+        Badge;
 
     [ObservableProperty] private bool _isSelected;
 
-    partial void OnIsSelectedChanged(bool value) => OnPropertyChanged(nameof(IsNewlySelected));
+    partial void OnIsSelectedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsNewlySelected));
+        OnPropertyChanged(nameof(IsActiveAlreadyAdded));
+        OnPropertyChanged(nameof(IsPendingRemoval));
+        OnPropertyChanged(nameof(StatusTag));
+    }
 }
 
 public sealed partial class SubscriptionItemViewModel : ObservableObject

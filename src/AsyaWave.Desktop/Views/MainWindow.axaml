@@ -1728,7 +1728,7 @@
             <ItemsControl ItemsSource="{Binding MemberPickerItems}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:SelectablePickerItem">
-                  <Border Classes="blade" Classes.selected="{Binding IsNewlySelected}" Classes.already-added="{Binding AlreadyAdded}" Margin="0,0,0,6" Padding="10,8" Cursor="Hand" PointerPressed="OnPickerRowPressed" ContextRequested="OnPickerNodeContextRequested">
+                  <Border Classes="blade" Classes.selected="{Binding IsNewlySelected}" Classes.already-added="{Binding IsActiveAlreadyAdded}" Classes.pending-removal="{Binding IsPendingRemoval}" Margin="0,0,0,6" Padding="10,8" Cursor="Hand" PointerPressed="OnPickerRowPressed" ContextRequested="OnPickerNodeContextRequested">
                     <Grid ColumnDefinitions="Auto,*,Auto">
                       <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" IsEnabled="{Binding IsEnabled}" VerticalAlignment="Center" Margin="0,0,10,0" />
                       <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
@@ -1747,7 +1747,7 @@
 
           <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,14,0,0">
             <Button Content="取消" Classes="sharp-btn" Command="{Binding CloseAllModalsCommand}" />
-            <Button Content="确认加入" Classes="sharp-accent" Command="{Binding ConfirmMemberPickerCommand}" />
+            <Button Content="保存成员" Classes="sharp-accent" Command="{Binding ConfirmMemberPickerCommand}" />
           </StackPanel>
         </Grid>
       </Border>
@@ -1899,7 +1899,7 @@
                 <ItemsControl ItemsSource="{Binding OnlinePresetItems}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:SelectablePickerItem">
-                      <Border Classes="blade" Classes.selected="{Binding IsNewlySelected}" Classes.already-added="{Binding AlreadyAdded}"
+                      <Border Classes="blade" Classes.selected="{Binding IsNewlySelected}" Classes.already-added="{Binding IsActiveAlreadyAdded}" Classes.pending-removal="{Binding IsPendingRemoval}"
                               Margin="0,0,0,5" Padding="10,8" Cursor="Hand" PointerPressed="OnPickerRowPressed">
                         <Grid ColumnDefinitions="Auto,*,Auto">
                           <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" IsEnabled="{Binding IsEnabled}" VerticalAlignment="Center" Margin="0,0,10,0" />
@@ -1990,7 +1990,7 @@
                          TextTrimming="CharacterEllipsis" Margin="12,0,12,0" />
               <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8">
                 <Button Content="取消" Classes="sharp-btn" Command="{Binding CloseAllModalsCommand}" />
-                <Button Content="导入并拉取缓存" Classes="sharp-accent" Command="{Binding ConfirmOnlinePresetsCommand}" />
+                <Button Content="{Binding OnlineConfirmButtonText}" Classes="sharp-accent" Command="{Binding ConfirmOnlinePresetsCommand}" />
               </StackPanel>
             </Grid>
           </Border>
@@ -2023,7 +2023,7 @@
             <ItemsControl ItemsSource="{Binding GeoPresetItems}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:SelectablePickerItem">
-                  <Border Classes="blade" Classes.selected="{Binding IsNewlySelected}" Classes.already-added="{Binding AlreadyAdded}" Margin="0,0,0,5" Padding="10,8" Cursor="Hand" PointerPressed="OnPickerRowPressed">
+                  <Border Classes="blade" Classes.selected="{Binding IsNewlySelected}" Classes.already-added="{Binding IsActiveAlreadyAdded}" Classes.pending-removal="{Binding IsPendingRemoval}" Margin="0,0,0,5" Padding="10,8" Cursor="Hand" PointerPressed="OnPickerRowPressed">
                     <Grid ColumnDefinitions="Auto,*,Auto">
                       <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" IsEnabled="{Binding IsEnabled}" VerticalAlignment="Center" Margin="0,0,10,0" />
                       <StackPanel Grid.Column="1" Spacing="2">
@@ -2062,7 +2062,7 @@
 
           <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,14,0,0">
             <Button Content="取消" Classes="sharp-btn" Command="{Binding CloseAllModalsCommand}" />
-            <Button Content="添加 GEO 规则" Classes="sharp-accent" Command="{Binding ConfirmGeoPresetsCommand}" />
+            <Button Content="保存 GEO 规则" Classes="sharp-accent" Command="{Binding ConfirmGeoPresetsCommand}" />
           </StackPanel>
         </Grid>
       </Border>

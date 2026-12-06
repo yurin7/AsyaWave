@@ -581,13 +581,20 @@
     <Setter Property="Background" Value="#282226" />
     <Setter Property="BorderBrush" Value="{StaticResource SignalBrush}" />
   </Style>
+  <Style Selector="Border.blade.selected Border.inline-tag">
+    <Setter Property="Background" Value="#2AE26D53" />
+    <Setter Property="BorderBrush" Value="#5CE26D53" />
+  </Style>
+  <Style Selector="Border.blade.selected Border.inline-tag TextBlock">
+    <Setter Property="Foreground" Value="#F5A694" />
+  </Style>
   <Style Selector="Border.blade.already-added">
     <Setter Property="Background" Value="#141F22" />
     <Setter Property="BorderBrush" Value="#2A4640" />
   </Style>
   <Style Selector="Border.blade.already-added:pointerover">
-    <Setter Property="Background" Value="#162326" />
-    <Setter Property="BorderBrush" Value="#345850" />
+    <Setter Property="Background" Value="#18272B" />
+    <Setter Property="BorderBrush" Value="#3E6E64" />
   </Style>
   <Style Selector="Border.blade.already-added Border.inline-tag">
     <Setter Property="Background" Value="#1E6EB596" />
@@ -595,6 +602,21 @@
   </Style>
   <Style Selector="Border.blade.already-added Border.inline-tag TextBlock">
     <Setter Property="Foreground" Value="{StaticResource TealBrush}" />
+  </Style>
+  <Style Selector="Border.blade.pending-removal">
+    <Setter Property="Background" Value="#21161A" />
+    <Setter Property="BorderBrush" Value="#7A3C42" />
+  </Style>
+  <Style Selector="Border.blade.pending-removal:pointerover">
+    <Setter Property="Background" Value="#281A1F" />
+    <Setter Property="BorderBrush" Value="{StaticResource RejectBrush}" />
+  </Style>
+  <Style Selector="Border.blade.pending-removal Border.inline-tag">
+    <Setter Property="Background" Value="#28D95852" />
+    <Setter Property="BorderBrush" Value="#5CD95852" />
+  </Style>
+  <Style Selector="Border.blade.pending-removal Border.inline-tag TextBlock">
+    <Setter Property="Foreground" Value="#F08A85" />
   </Style>
   <Style Selector="Border.blade.drag-source">
     <Setter Property="Opacity" Value="0.30" />
