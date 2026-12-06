@@ -21,7 +21,7 @@ public sealed record AppReleaseInfo(
 /// </summary>
 public static partial class AppUpdateService
 {
-    private const string ReleasesApiUrl = "https://api.github.com/repos/yurin7/AsyaWave/releases?per_page=10";
+    private const string DefaultRepoApiBaseUrl = "https://api.github.com/repos/yurin7/AsyaWave";
 
     private static readonly string[] GithubMirrors =
     [
@@ -32,8 +32,20 @@ public static partial class AppUpdateService
 
     private static readonly Regex SemVerRegex = MySemVerRegex();
 
-    [GeneratedRegex(@"^v?(?<maj>\d+)\.(?<min>\d+)\.(?<pat>\d+)(?:-(?<pre>[0-9A-Za-z\.\-]+))?(?:\+.*)?$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    [GeneratedRegex(@"(?<![0-9A-Za-z])v?(?<maj>\d+)\.(?<min>\d+)\.(?<pat>\d+)(?:-(?<pre>[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*))?", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex MySemVerRegex();
+
+    public static string NormalizeVersion(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return string.Empty;
+        var m = SemVerRegex.Match(raw.Trim());
+        if (!m.Success)
+            return raw.Trim();
+        var baseVer = $"{m.Groups["maj"].Value}.{m.Groups["min"].Value}.{m.Groups["pat"].Value}";
+        var pre = m.Groups["pre"].Value;
+        return string.IsNullOrWhiteSpace(pre) ? baseVer : $"{baseVer}-{pre}";
+    }
 
     public static bool IsNewerVersion(string currentVersion, string candidateVersion)
     {
@@ -81,95 +93,133 @@ public static partial class AppUpdateService
         HttpClient http,
         string currentVersion,
         string channel,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? repoApiBaseUrl = null)
     {
         bool wantPreview = string.Equals(channel?.Trim(), "preview", StringComparison.OrdinalIgnoreCase);
+        var baseUrl = string.IsNullOrWhiteSpace(repoApiBaseUrl) ? DefaultRepoApiBaseUrl : repoApiBaseUrl.TrimEnd('/');
 
         try
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, ReleasesApiUrl);
-            req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
-            using var resp = await http.SendAsync(req, ct).ConfigureAwait(false);
-            resp.EnsureSuccessStatusCode();
-
-            var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            using var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind != JsonValueKind.Array)
-                return (false, null, false, "GitHub Release 返回格式无效");
-
             AppReleaseInfo? chosen = null;
-            foreach (var rel in doc.RootElement.EnumerateArray())
+
+            // Query direct tag/latest endpoint first so rolling preview or latest stable release is never lost beyond page 1.
+            var directUrl = wantPreview ? $"{baseUrl}/releases/tags/preview" : $"{baseUrl}/releases/latest";
+            using (var directReq = new HttpRequestMessage(HttpMethod.Get, directUrl))
             {
-                if (rel.TryGetProperty("draft", out var draftProp) && draftProp.ValueKind == JsonValueKind.True)
-                    continue;
-
-                bool isPre = rel.TryGetProperty("prerelease", out var preProp) && preProp.ValueKind == JsonValueKind.True;
-                if (wantPreview != isPre)
-                    continue;
-
-                var tag = rel.TryGetProperty("tag_name", out var tagProp) ? (tagProp.GetString() ?? "") : "";
-                var releaseName = rel.TryGetProperty("name", out var nameProp) ? (nameProp.GetString() ?? "") : "";
-                var releaseUrl = rel.TryGetProperty("html_url", out var urlProp) ? (urlProp.GetString() ?? "") : "";
-                var body = rel.TryGetProperty("body", out var bodyProp) ? (bodyProp.GetString() ?? "") : "";
-
-                if (!rel.TryGetProperty("assets", out var assetsProp) || assetsProp.ValueKind != JsonValueKind.Array)
-                    continue;
-
-                string? installerUrl = null;
-                string? installerName = null;
-                string? shaUrl = null;
-
-                foreach (var asset in assetsProp.EnumerateArray())
+                directReq.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+                using var directResp = await http.SendAsync(directReq, ct).ConfigureAwait(false);
+                if (directResp.IsSuccessStatusCode)
                 {
-                    var assetName = asset.TryGetProperty("name", out var an) ? (an.GetString() ?? "") : "";
-                    var dl = asset.TryGetProperty("browser_download_url", out var du) ? (du.GetString() ?? "") : "";
-                    if (string.IsNullOrWhiteSpace(assetName) || string.IsNullOrWhiteSpace(dl))
-                        continue;
-
-                    if (assetName.StartsWith("AsyaWave-Setup-", StringComparison.OrdinalIgnoreCase) &&
-                        assetName.EndsWith("-win-x64.exe", StringComparison.OrdinalIgnoreCase))
+                    var directJson = await directResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                    using var directDoc = JsonDocument.Parse(directJson);
+                    if (directDoc.RootElement.ValueKind == JsonValueKind.Object &&
+                        TryParseReleaseElement(directDoc.RootElement, wantPreview, out var directInfo))
                     {
-                        installerUrl = dl;
-                        installerName = assetName;
-                    }
-                    else if (string.Equals(assetName, "SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase))
-                    {
-                        shaUrl = dl;
+                        chosen = directInfo;
                     }
                 }
+            }
 
-                if (string.IsNullOrWhiteSpace(installerUrl) || string.IsNullOrWhiteSpace(installerName))
-                    continue;
+            if (chosen is null)
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Get, $"{baseUrl}/releases?per_page=30");
+                req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+                using var resp = await http.SendAsync(req, ct).ConfigureAwait(false);
+                resp.EnsureSuccessStatusCode();
 
-                var extractedVersion = ExtractVersionFromAssetOrTag(installerName, releaseName, tag);
-                if (string.IsNullOrWhiteSpace(extractedVersion))
-                    continue;
+                var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                using var doc = JsonDocument.Parse(json);
+                if (doc.RootElement.ValueKind != JsonValueKind.Array)
+                    return (false, null, false, "GitHub Release 返回格式无效");
 
-                chosen = new AppReleaseInfo(
-                    Version: extractedVersion,
-                    TagName: tag,
-                    IsPrerelease: isPre,
-                    DownloadUrl: installerUrl,
-                    AssetName: installerName,
-                    Sha256SumsUrl: shaUrl,
-                    ReleaseUrl: releaseUrl,
-                    BodySummary: SummarizeBody(body));
-                break;
+                foreach (var rel in doc.RootElement.EnumerateArray())
+                {
+                    if (!TryParseReleaseElement(rel, wantPreview, out var candidate) || candidate is null)
+                        continue;
+
+                    if (chosen is null || IsNewerVersion(chosen.Version, candidate.Version))
+                        chosen = candidate;
+                }
             }
 
             if (chosen is null)
                 return (true, null, false, wantPreview ? "暂未找到可用的 Preview 安装包" : "暂未找到可用的正式版安装包");
 
             bool hasUpdate = IsNewerVersion(currentVersion, chosen.Version);
+            var cleanCurrent = NormalizeVersion(currentVersion);
+            if (string.IsNullOrWhiteSpace(cleanCurrent))
+                cleanCurrent = currentVersion;
+
             var msg = hasUpdate
-                ? $"发现新版本 {chosen.Version}"
-                : $"当前已是最新 ({currentVersion})";
+                ? $"发现新版本 v{chosen.Version}"
+                : $"当前已是最新 (v{cleanCurrent} · 远端{(wantPreview ? "预览版" : "正式版")} v{chosen.Version})";
             return (true, chosen, hasUpdate, msg);
         }
         catch (Exception ex)
         {
             return (false, null, false, $"检查更新失败: {ex.Message}");
         }
+    }
+
+    private static bool TryParseReleaseElement(JsonElement rel, bool expectedPrerelease, out AppReleaseInfo? info)
+    {
+        info = null;
+        if (rel.TryGetProperty("draft", out var draftProp) && draftProp.ValueKind == JsonValueKind.True)
+            return false;
+
+        bool isPre = rel.TryGetProperty("prerelease", out var preProp) && preProp.ValueKind == JsonValueKind.True;
+        if (expectedPrerelease != isPre)
+            return false;
+
+        var tag = rel.TryGetProperty("tag_name", out var tagProp) ? (tagProp.GetString() ?? "") : "";
+        var releaseName = rel.TryGetProperty("name", out var nameProp) ? (nameProp.GetString() ?? "") : "";
+        var releaseUrl = rel.TryGetProperty("html_url", out var urlProp) ? (urlProp.GetString() ?? "") : "";
+        var body = rel.TryGetProperty("body", out var bodyProp) ? (bodyProp.GetString() ?? "") : "";
+
+        if (!rel.TryGetProperty("assets", out var assetsProp) || assetsProp.ValueKind != JsonValueKind.Array)
+            return false;
+
+        string? installerUrl = null;
+        string? installerName = null;
+        string? shaUrl = null;
+
+        foreach (var asset in assetsProp.EnumerateArray())
+        {
+            var assetName = asset.TryGetProperty("name", out var an) ? (an.GetString() ?? "") : "";
+            var dl = asset.TryGetProperty("browser_download_url", out var du) ? (du.GetString() ?? "") : "";
+            if (string.IsNullOrWhiteSpace(assetName) || string.IsNullOrWhiteSpace(dl))
+                continue;
+
+            if (assetName.StartsWith("AsyaWave-Setup-", StringComparison.OrdinalIgnoreCase) &&
+                assetName.EndsWith("-win-x64.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                installerUrl = dl;
+                installerName = assetName;
+            }
+            else if (string.Equals(assetName, "SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase))
+            {
+                shaUrl = dl;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(installerUrl) || string.IsNullOrWhiteSpace(installerName))
+            return false;
+
+        var extractedVersion = ExtractVersionFromAssetOrTag(installerName, releaseName, tag);
+        if (string.IsNullOrWhiteSpace(extractedVersion))
+            return false;
+
+        info = new AppReleaseInfo(
+            Version: extractedVersion,
+            TagName: tag,
+            IsPrerelease: isPre,
+            DownloadUrl: installerUrl,
+            AssetName: installerName,
+            Sha256SumsUrl: shaUrl,
+            ReleaseUrl: releaseUrl,
+            BodySummary: SummarizeBody(body));
+        return true;
     }
 
     public static async Task<(bool Success, string InstallerPathOrError)> DownloadInstallerAsync(

@@ -88,6 +88,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // View 0: Signal Home (3D Arctic Globe + Mode + Transmit Monolith)
     // ──────────────────────────────────────────────────────────────────
     public string AppVersionText { get; } = ResolveAppVersionText();
+    public string CurrentAppVersion { get; } = ResolveCurrentAppVersion();
+
+    private static string ResolveCurrentAppVersion()
+    {
+        var raw = typeof(MainViewModel).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
+            .InformationalVersion;
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            var normalized = AppUpdateService.NormalizeVersion(raw);
+            if (!string.IsNullOrWhiteSpace(normalized))
+                return normalized;
+        }
+
+        var v = typeof(MainViewModel).Assembly.GetName().Version;
+        return v is not null ? $"{v.Major}.{v.Minor}.{v.Build}" : "0.0.0";
+    }
 
     private static string ResolveAppVersionText()
     {
@@ -3419,8 +3436,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         UpdateStatusText = "正在检查 GitHub Releases...";
         try
         {
-            var currentVer = AppVersionText.TrimStart('v', 'V');
-            var (ok, latest, hasUpdate, msg) = await _mihomo.CheckForAppUpdateAsync(currentVer, UpdateChannel);
+            var (ok, latest, hasUpdate, msg) = await _mihomo.CheckForAppUpdateAsync(CurrentAppVersion, UpdateChannel);
             UpdateStatusText = msg;
             if (!ok)
             {

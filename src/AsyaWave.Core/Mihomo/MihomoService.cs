@@ -19,6 +19,7 @@ public sealed class MihomoService : IDisposable
     private readonly string _runtimeDir;
     private readonly bool _allowCoreService;
     private readonly HttpClient _http;
+    private readonly HttpClient _downloadHttp;
     private readonly HttpClient _apiHttp;
     private readonly SemaphoreSlim _applyLock = new(1, 1);
     private readonly WindowsProcessJob _processJob = new();
@@ -91,6 +92,9 @@ public sealed class MihomoService : IDisposable
         _http = new HttpClient { Timeout = TimeSpan.FromSeconds(18) };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("AsyaWave/1.0 (Mihomo)");
 
+        _downloadHttp = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+        _downloadHttp.DefaultRequestHeaders.UserAgent.ParseAdd("AsyaWave/1.0 (Mihomo)");
+
         // Local controller REST calls MUST bypass system proxy so closing or reconfiguring proxy never hangs
         _apiHttp = new HttpClient(new HttpClientHandler { UseProxy = false })
         {
@@ -133,7 +137,7 @@ public sealed class MihomoService : IDisposable
         AppReleaseInfo release,
         IProgress<string>? progress = null,
         CancellationToken ct = default) =>
-        AppUpdateService.DownloadInstallerAsync(_http, release, UpdatesDirectory, progress, ct);
+        AppUpdateService.DownloadInstallerAsync(_downloadHttp, release, UpdatesDirectory, progress, ct);
 
     public string? ResolveMihomoBinaryPath(AppSettings settings)
     {
@@ -1445,6 +1449,7 @@ public sealed class MihomoService : IDisposable
         _processJob.Dispose();
         _applyLock.Dispose();
         _http.Dispose();
+        _downloadHttp.Dispose();
         _apiHttp.Dispose();
     }
 }

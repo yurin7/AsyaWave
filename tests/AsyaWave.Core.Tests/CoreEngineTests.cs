@@ -1646,6 +1646,11 @@ public class CoreEngineTests
         Assert.False(AppUpdateService.IsNewerVersion("1.1.0", "1.1.0"));
         Assert.False(AppUpdateService.IsNewerVersion("1.1.0", "1.0.9"));
         Assert.False(AppUpdateService.IsNewerVersion("1.1.0", "1.1.0-preview.5"));
+        Assert.True(AppUpdateService.IsNewerVersion("ASYAWAVE v1.1.4", "1.1.5"));
+        Assert.True(AppUpdateService.IsNewerVersion("ASYAWAVE v1.1.4", "1.1.5-preview.11"));
+        Assert.True(AppUpdateService.IsNewerVersion("ASYAWAVE v1.1.5-preview.11 (f025fbe)", "1.1.5"));
+        Assert.True(AppUpdateService.IsNewerVersion("ASYAWAVE v1.1.5-preview.11 (f025fbe)", "1.1.5-preview.12"));
+        Assert.Equal("1.1.5-preview.11", AppUpdateService.NormalizeVersion("ASYAWAVE v1.1.5-preview.11 (f025fbe)"));
 
         const string sums = """
             0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  AsyaWave-Setup-1.1.0-win-x64.exe
@@ -1655,6 +1660,81 @@ public class CoreEngineTests
             "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
             AppUpdateService.ParseExpectedSha256(sums, "AsyaWave-Setup-1.1.0-win-x64.exe"));
         Assert.Null(AppUpdateService.ParseExpectedSha256(sums, "nonexistent.exe"));
+    }
+
+    [Fact]
+    public async Task AppUpdateService_CheckForUpdateAsync_ResolvesLatestAndRollingPreviewTag()
+    {
+        using var handler = new StubReleaseHttpHandler();
+        using var http = new System.Net.Http.HttpClient(handler);
+
+        var stableCheck = await AppUpdateService.CheckForUpdateAsync(
+            http,
+            "ASYAWAVE v1.1.4",
+            "release",
+            repoApiBaseUrl: "https://api.github.test/repos/yurin7/AsyaWave");
+        Assert.True(stableCheck.Success);
+        Assert.True(stableCheck.HasUpdate);
+        Assert.Equal("1.1.5", stableCheck.Latest?.Version);
+
+        var previewCheck = await AppUpdateService.CheckForUpdateAsync(
+            http,
+            "ASYAWAVE v1.1.4",
+            "preview",
+            repoApiBaseUrl: "https://api.github.test/repos/yurin7/AsyaWave");
+        Assert.True(previewCheck.Success);
+        Assert.True(previewCheck.HasUpdate);
+        Assert.Equal("1.1.5-preview.11", previewCheck.Latest?.Version);
+
+        var upToDateStable = await AppUpdateService.CheckForUpdateAsync(
+            http,
+            "1.1.5",
+            "release",
+            repoApiBaseUrl: "https://api.github.test/repos/yurin7/AsyaWave");
+        Assert.True(upToDateStable.Success);
+        Assert.False(upToDateStable.HasUpdate);
+    }
+
+    private sealed class StubReleaseHttpHandler : System.Net.Http.HttpMessageHandler
+    {
+        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(
+            System.Net.Http.HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri?.AbsolutePath ?? string.Empty;
+            string json = path.EndsWith("/releases/latest", StringComparison.Ordinal)
+                ? """
+                {
+                  "tag_name": "v1.1.5",
+                  "name": "AsyaWave v1.1.5",
+                  "draft": false,
+                  "prerelease": false,
+                  "html_url": "https://github.com/yurin7/AsyaWave/releases/tag/v1.1.5",
+                  "body": "Stable v1.1.5",
+                  "assets": [
+                    { "name": "AsyaWave-Setup-1.1.5-win-x64.exe", "browser_download_url": "https://github.test/v1.1.5/AsyaWave-Setup-1.1.5-win-x64.exe" }
+                  ]
+                }
+                """
+                : """
+                {
+                  "tag_name": "preview",
+                  "name": "AsyaWave Preview (1.1.5-preview.11)",
+                  "draft": false,
+                  "prerelease": true,
+                  "html_url": "https://github.com/yurin7/AsyaWave/releases/tag/preview",
+                  "body": "Rolling preview",
+                  "assets": [
+                    { "name": "AsyaWave-Setup-1.1.5-preview.11-win-x64.exe", "browser_download_url": "https://github.test/preview/AsyaWave-Setup-1.1.5-preview.11-win-x64.exe" }
+                  ]
+                }
+                """;
+
+            return Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new System.Net.Http.StringContent(json, System.Text.Encoding.UTF8, "application/json")
+            });
+        }
     }
 
     [Fact]
