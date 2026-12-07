@@ -341,10 +341,17 @@
                             </StackPanel>
                             <TextBlock Text="{Binding CurrentExitLabel}"
                                        IsVisible="{Binding HasCurrentExit}"
-                                       FontSize="11.5" FontWeight="Medium" Foreground="{StaticResource SignalBrush}" />
+                                       FontSize="11.5" FontWeight="Medium" Foreground="{StaticResource SignalBrush}"
+                                       TextWrapping="Wrap" />
                           </StackPanel>
 
                           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <Button Content="⇄ 反转" Classes="ghost-btn"
+                                    IsVisible="{Binding IsRelay}"
+                                    IsEnabled="{Binding !IsTesting}"
+                                    ToolTip.Tip="反转链式各阶顺序并重新测速（第一跳服务端开启 SNI 覆盖导致 REALITY 超时时，可一键对调验证）"
+                                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ReverseRelayGroupHopsCommand}"
+                                    CommandParameter="{Binding Id}" />
                             <Button Content="重置链路" Classes="ghost-btn"
                                     IsVisible="{Binding IsRelay}"
                                     IsEnabled="{Binding !IsTesting}"

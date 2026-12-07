@@ -45,6 +45,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private WindowsPowerResumeWatcher? _powerResumeWatcher;
     private string _lastPhysicalNetSig = string.Empty;
     private bool _systemNetworkHooksRegistered;
+    private DateTimeOffset _lastRelaySniDiagUtc = DateTimeOffset.MinValue;
     private readonly HashSet<string> _testingNodeIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _syncingSubIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, CancellationTokenSource> _nodeFlashCts = new(StringComparer.OrdinalIgnoreCase);
@@ -1634,17 +1635,60 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var (chainMs, _) = await _mihomo.ProbeProxyDelayAsync(_ws.Settings, tailProxy, timeoutMs: 6000);
             _relayChainLatencyByGroupId[grp.Id] = chainMs;
 
+            bool allHopsIndividuallyOk = nodes.All(n => n.LatencyMs is > 0);
+            var sniRisk = chainMs <= 0 && allHopsIndividuallyOk
+                ? MihomoConfigCompiler.InspectRelaySniHijackRisk(_ws, grp.Id)
+                : null;
+
             PostUi(() =>
             {
                 var gvm = Groups.FirstOrDefault(g => string.Equals(g.Id, grp.Id, StringComparison.OrdinalIgnoreCase));
                 if (gvm is not null)
-                    gvm.CurrentExitLabel = FormatRelayChainLatencyLabel(chainMs);
+                {
+                    gvm.CurrentExitLabel = sniRisk is not null
+                        ? $"⚠ 疑似「{sniRisk.Hop1Name}」服务端开启 TLS SNI 覆盖，劫持了「{sniRisk.Hop2Name}」伪装域名 {sniRisk.CamouflageSni}（可点「⇄ 反转」或在第一跳开 Route Only）"
+                        : FormatRelayChainLatencyLabel(chainMs);
+                }
             });
 
             if (chainMs > 0)
+            {
                 ShowToast($"链式全链路可用：{grp.Name} · {chainMs}ms", "ok");
+            }
+            else if (sniRisk is not null)
+            {
+                OnCoreLogReceived(
+                    $"[DIAG] 链式组「{grp.Name}」单节点均正常但全链路超时：第一跳「{sniRisk.Hop1Name}」服务端疑似开启了 TLS Sniffing 目标覆盖（destOverride: tls 且未启用 routeOnly），" +
+                    $"导致第二跳「{sniRisk.Hop2Name}」({sniRisk.Hop2Endpoint}) 的 REALITY 伪装 SNI「{sniRisk.CamouflageSni}」被劫持覆盖了真实落地 IP。" +
+                    $"解决：① 在第一跳服务端（Xray/3x-ui）入站 Sniffing 勾选 Route Only（或 sing-box 关闭 sniff_override_destination）；② 或点击「⇄ 反转」将无劫持节点放第一跳。");
+                ShowToast($"⚠ 疑似第一跳「{sniRisk.Hop1Name}」SNI 劫持导致链式超时（可点「⇄ 反转」或查看系统日志）", "warn");
+            }
             else
+            {
                 ShowToast($"⚠ 链式全链路超时：{grp.Name}（单节点正常但中转→落地超时，可点「重置链路」）", "warn");
+            }
+        }
+    }
+
+    [RelayCommand]
+    public async Task ReverseRelayGroupHopsAsync(string groupId)
+    {
+        var grp = _ws.Groups.FirstOrDefault(g => string.Equals(g.Id, groupId, StringComparison.OrdinalIgnoreCase));
+        if (grp is null || !grp.IsRelay || grp.MemberIds.Count < 2)
+        {
+            ShowToast("至少需要 2 阶节点才能反转链式顺序", "info");
+            return;
+        }
+
+        PushUndoPoint();
+        grp.MemberIds.Reverse();
+        _relayChainLatencyByGroupId.Remove(grp.Id);
+        CommitMutation($"已反转「{grp.Name}」链式顺序");
+
+        if (IsCoreRunning)
+        {
+            try { await _lastReloadTask; } catch { /* ignore */ }
+            await ResetRelayGroupConnectionsAsync(grp.Id);
         }
     }
 
@@ -4250,6 +4294,28 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             !_isIntentionalStopOrRestart &&
             NetworkDiagnostics.IsDialTimeoutLogLine(line))
         {
+            var relayRisk = MihomoConfigCompiler.MatchRelayHopTimeoutInLog(_ws, line);
+            if (relayRisk is not null)
+            {
+                bool shouldWarn = false;
+                lock (_recoveryLock)
+                {
+                    var now = DateTimeOffset.UtcNow;
+                    if (now - _lastRelaySniDiagUtc >= TimeSpan.FromSeconds(60))
+                    {
+                        _lastRelaySniDiagUtc = now;
+                        shouldWarn = true;
+                    }
+                }
+                if (shouldWarn)
+                {
+                    OnCoreLogReceived(
+                        $"[DIAG] 检测到链式组「{relayRisk.GroupName}」落地「{relayRisk.Hop2Name}」({relayRisk.Hop2Endpoint}) 握手超时。" +
+                        $"若第一跳「{relayRisk.Hop1Name}」服务端开启了 TLS 嗅探覆盖（destOverride: tls 且未开 routeOnly），会劫持伪装 SNI「{relayRisk.CamouflageSni}」导致必现超时。" +
+                        $"请在第一跳服务端勾选 Route Only（sing-box 关闭 sniff_override_destination），或在代理页点击「⇄ 反转」。");
+                }
+            }
+
             TimeoutRecoveryAction action;
             lock (_recoveryLock)
                 action = _timeoutRecovery.RecordTimeout(DateTimeOffset.UtcNow);

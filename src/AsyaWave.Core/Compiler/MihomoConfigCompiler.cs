@@ -41,6 +41,15 @@ public sealed class ActiveRouteInfo
     public bool IsRelayRoute { get; init; }
 }
 
+public sealed record RelaySniHijackRisk(
+    string GroupId,
+    string GroupName,
+    string Hop1Name,
+    string Hop2Name,
+    string Hop2Endpoint,
+    string CamouflageSni,
+    bool IsReality);
+
 public static class MihomoConfigCompiler
 {
     private static readonly ISerializer YamlSerializer = new SerializerBuilder()
@@ -668,14 +677,54 @@ public static class MihomoConfigCompiler
         fakeIpFilters.AddRange(DomesticLiveAndCdnDomains);
 
         var seenServers = new HashSet<string>(fakeIpFilters, StringComparer.OrdinalIgnoreCase);
+        var snifferSkipDstIps = new List<string>();
+        var seenSkipDstIps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var node in snapshot.Nodes)
         {
             var server = node.Server?.Trim();
-            if (string.IsNullOrWhiteSpace(server) || IPAddress.TryParse(server, out _))
+            if (string.IsNullOrWhiteSpace(server))
                 continue;
+            if (IPAddress.TryParse(server, out var parsedIp))
+            {
+                var cidr = parsedIp.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6
+                    ? $"{parsedIp}/128"
+                    : $"{parsedIp}/32";
+                if (seenSkipDstIps.Add(cidr))
+                    snifferSkipDstIps.Add(cidr);
+                continue;
+            }
             if (seenServers.Add(server))
                 fakeIpFilters.Add(server);
         }
+
+        var snifferDict = new Dictionary<string, object?>
+        {
+            ["enable"] = true,
+            ["force-dns-mapping"] = true,
+            ["parse-pure-ip"] = true,
+            ["override-destination"] = true,
+            ["sniff"] = new Dictionary<string, object?>
+            {
+                ["HTTP"] = new Dictionary<string, object?>
+                {
+                    ["ports"] = new List<object> { 80, "8080-8880" },
+                    ["override-destination"] = true
+                },
+                ["TLS"] = new Dictionary<string, object?>
+                {
+                    ["ports"] = new List<object> { 443, 8443 }
+                },
+                ["QUIC"] = new Dictionary<string, object?>
+                {
+                    ["ports"] = new List<object> { 443, 8443 }
+                }
+            },
+            ["skip-domain"] = new[] { "Mijia Cloud", "+.push.apple.com", "+.cn" }
+                .Concat(DomesticLiveAndCdnDomains)
+                .ToList()
+        };
+        if (snifferSkipDstIps.Count > 0)
+            snifferDict["skip-dst-address"] = snifferSkipDstIps;
 
         var root = new Dictionary<string, object?>
         {
@@ -706,32 +755,7 @@ public static class MihomoConfigCompiler
                 ["mmdb"] = "https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/country.mmdb"
             },
             ["dns"] = BuildDnsDictionary(snapshot.Settings, fakeIpFilters),
-            ["sniffer"] = new Dictionary<string, object?>
-            {
-                ["enable"] = true,
-                ["force-dns-mapping"] = true,
-                ["parse-pure-ip"] = true,
-                ["override-destination"] = true,
-                ["sniff"] = new Dictionary<string, object?>
-                {
-                    ["HTTP"] = new Dictionary<string, object?>
-                    {
-                        ["ports"] = new List<object> { 80, "8080-8880" },
-                        ["override-destination"] = true
-                    },
-                    ["TLS"] = new Dictionary<string, object?>
-                    {
-                        ["ports"] = new List<object> { 443, 8443 }
-                    },
-                    ["QUIC"] = new Dictionary<string, object?>
-                    {
-                        ["ports"] = new List<object> { 443, 8443 }
-                    }
-                },
-                ["skip-domain"] = new[] { "Mijia Cloud", "+.push.apple.com", "+.cn" }
-                    .Concat(DomesticLiveAndCdnDomains)
-                    .ToList()
-            }
+            ["sniffer"] = snifferDict
         };
 
         if (tunEnabled)
@@ -1199,6 +1223,71 @@ public static class MihomoConfigCompiler
     {
         var clean = Regex.Replace(name.Trim().ToLowerInvariant(), @"[^a-z0-9_\-]+", "-").Trim('-');
         return string.IsNullOrWhiteSpace(clean) ? $"id-{fallbackId}" : clean;
+    }
+
+    /// <summary>
+    /// Inspects a Relay strategy group to detect when a downstream hop uses REALITY or TLS with a camouflage SNI
+    /// different from its server address — which fails with `context deadline exceeded` if the upstream hop server
+    /// has TLS Sniffing `destOverride` enabled without `routeOnly: true`.
+    /// </summary>
+    public static RelaySniHijackRisk? InspectRelaySniHijackRisk(WorkspaceSnapshot snapshot, string groupId)
+    {
+        var grp = snapshot.Groups.FirstOrDefault(g => string.Equals(g.Id, groupId, StringComparison.OrdinalIgnoreCase));
+        if (grp is null || grp.Type != ProxyGroupType.Relay || grp.MemberIds.Count < 2)
+            return null;
+
+        var nodeById = ToSafeDict(snapshot.Nodes, n => n.Id);
+        var hops = grp.MemberIds
+            .Select(id => nodeById.TryGetValue(id, out var n) ? n : null)
+            .Where(n => n is not null)
+            .Cast<ProxyNode>()
+            .ToList();
+        if (hops.Count < 2)
+            return null;
+
+        for (int i = 1; i < hops.Count; i++)
+        {
+            var prev = hops[i - 1];
+            var cur = hops[i];
+            bool isReality = cur.RawConfig.ContainsKey("reality-opts");
+            var sni = cur.RawConfig.GetValueOrDefault("servername")?.ToString()?.Trim()
+                ?? cur.RawConfig.GetValueOrDefault("sni")?.ToString()?.Trim()
+                ?? string.Empty;
+
+            if (isReality ||
+                (!string.IsNullOrWhiteSpace(sni) &&
+                 !string.Equals(sni, cur.Server?.Trim(), StringComparison.OrdinalIgnoreCase)))
+            {
+                return new RelaySniHijackRisk(
+                    grp.Id,
+                    grp.Name,
+                    prev.Name,
+                    cur.Name,
+                    $"{cur.Server}:{cur.Port}",
+                    string.IsNullOrWhiteSpace(sni) ? "(REALITY SNI)" : sni,
+                    isReality);
+            }
+        }
+
+        return null;
+    }
+
+    public static RelaySniHijackRisk? MatchRelayHopTimeoutInLog(WorkspaceSnapshot snapshot, string? logLine)
+    {
+        if (string.IsNullOrWhiteSpace(logLine))
+            return null;
+
+        foreach (var grp in snapshot.Groups.Where(g => g.Type == ProxyGroupType.Relay && g.MemberIds.Count >= 2))
+        {
+            var risk = InspectRelaySniHijackRisk(snapshot, grp.Id);
+            if (risk is not null &&
+                !string.IsNullOrWhiteSpace(risk.Hop2Endpoint) &&
+                logLine.Contains(risk.Hop2Endpoint, StringComparison.OrdinalIgnoreCase))
+            {
+                return risk;
+            }
+        }
+        return null;
     }
 
     /// <summary>

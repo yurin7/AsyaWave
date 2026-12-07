@@ -2150,6 +2150,68 @@ public class CoreEngineTests
         Assert.Equal(TimeoutRecoveryAction.SoftFlush, tracker.RecordTimeout(t3.AddSeconds(3)));
     }
 
+    [Fact]
+    public async Task RelaySniHijackDiagnostic_DetectsRealityHopMismatchEmitsSkipDstAddressAndReversesHops()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"AsyaWave_RelaySni_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var snapshot = WorkspaceRepository.CreateStarterWorkspace();
+            var relay = snapshot.Groups.First(g => g.Type == ProxyGroupType.Relay);
+            var hop1 = snapshot.Nodes.First(n => n.Id == relay.MemberIds[0]);
+            var hop2 = snapshot.Nodes.First(n => n.Id == relay.MemberIds[1]);
+            hop1.Name = "ASY-JP";
+            hop1.Server = "wall-jp.yurin.cc";
+            hop1.Port = 46911;
+            hop2.Name = "JP-54211";
+            hop2.Server = "45.192.242.44";
+            hop2.Port = 54211;
+            hop2.RawConfig["servername"] = "lovelive-anime.jp";
+            hop2.RawConfig["reality-opts"] = new Dictionary<string, object?>
+            {
+                ["public-key"] = "test-pub",
+                ["short-id"] = "abcd"
+            };
+
+            var compiled = MihomoConfigCompiler.Compile(snapshot);
+            Assert.False(compiled.HasErrors);
+            Assert.Contains("skip-dst-address:", compiled.Yaml);
+            Assert.Contains("45.192.242.44/32", compiled.Yaml);
+
+            var risk = MihomoConfigCompiler.InspectRelaySniHijackRisk(snapshot, relay.Id);
+            Assert.NotNull(risk);
+            Assert.Equal("ASY-JP", risk!.Hop1Name);
+            Assert.Equal("JP-54211", risk.Hop2Name);
+            Assert.Equal("45.192.242.44:54211", risk.Hop2Endpoint);
+            Assert.Equal("lovelive-anime.jp", risk.CamouflageSni);
+            Assert.True(risk.IsReality);
+
+            var matched = MihomoConfigCompiler.MatchRelayHopTimeoutInLog(
+                snapshot,
+                "time=\"2026-12-07T23:27:50+08:00\" level=warning msg=\"[TCP] dial JP 127.0.0.1:53592(zen.exe) --> gemini.google.com:443 error: 45.192.242.44:54211 connect error: context deadline exceeded\"");
+            Assert.NotNull(matched);
+            Assert.Equal(relay.Id, matched!.GroupId);
+
+            using var vm = new MainViewModel(tempDir);
+            var starterRelay = vm.CurrentSnapshotForTest.Groups.First(g => g.Type == ProxyGroupType.Relay);
+            var originalOrder = starterRelay.MemberIds.ToArray();
+            Assert.True(originalOrder.Length >= 2);
+
+            await vm.ReverseRelayGroupHopsAsync(starterRelay.Id);
+            Assert.Equal(originalOrder.Reverse().ToArray(), starterRelay.MemberIds.ToArray());
+
+            vm.Undo();
+            var restoredRelay = vm.CurrentSnapshotForTest.Groups.First(g => g.Type == ProxyGroupType.Relay);
+            Assert.Equal(originalOrder, restoredRelay.MemberIds.ToArray());
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
+        }
+    }
+
     private sealed class BlockingSingleThreadSyncContext : SynchronizationContext, IDisposable
     {
         private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback Callback, object? State)> _queue = new();
