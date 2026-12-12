@@ -350,7 +350,7 @@ public class CoreEngineTests
         Assert.False(compiled.HasErrors);
         Assert.Contains("strict-route: true", compiled.Yaml);
         Assert.Contains("mtu: 1500", compiled.Yaml);
-        Assert.Contains("endpoint-independent-nat: false", compiled.Yaml);
+        Assert.Contains("endpoint-independent-nat: true", compiled.Yaml);
         Assert.DoesNotContain("route-exclude-address:", compiled.Yaml);
         Assert.DoesNotContain("fc00::/7", compiled.Yaml);
         Assert.Contains("fake-ip-range6: fc00::/18", compiled.Yaml);
@@ -385,6 +385,10 @@ public class CoreEngineTests
         Assert.Contains("+.bilivideo.com", compiled.Yaml);
         Assert.Contains("+.bilivideo.cn", compiled.Yaml);
         Assert.Contains("+.mcdn.bilivideo.cn", compiled.Yaml);
+        Assert.Contains("+.qq.com", compiled.Yaml);
+        Assert.Contains("+.tencent.com", compiled.Yaml);
+        Assert.Contains("+.riotgames.com", compiled.Yaml);
+        Assert.Contains("+.anticheatexpert.com", compiled.Yaml);
         Assert.Contains("- GEOIP,cn,DIRECT", compiled.Yaml);
         Assert.DoesNotContain("- GEOIP,cn,DIRECT,no-resolve", compiled.Yaml);
         Assert.Contains("hk-edge.example.net", compiled.Yaml);
@@ -2204,6 +2208,276 @@ public class CoreEngineTests
             vm.Undo();
             var restoredRelay = vm.CurrentSnapshotForTest.Groups.First(g => g.Type == ProxyGroupType.Relay);
             Assert.Equal(originalOrder, restoredRelay.MemberIds.ToArray());
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
+        }
+    }
+
+    [Fact]
+    public void CoreServiceValidator_ValidatesSidLoopbackAndPortForCrashCleanup()
+    {
+        Assert.True(CoreServiceValidator.IsValidWindowsSid("S-1-5-21-59685085-2545589691-1849132005-1001"));
+        Assert.False(CoreServiceValidator.IsValidWindowsSid("S-1-5-21-123\\..\\Software"));
+        Assert.False(CoreServiceValidator.IsValidWindowsSid("not-a-sid"));
+        Assert.False(CoreServiceValidator.IsValidWindowsSid(""));
+
+        Assert.True(CoreServiceValidator.IsLoopbackHost("127.0.0.1"));
+        Assert.True(CoreServiceValidator.IsLoopbackHost("localhost"));
+        Assert.True(CoreServiceValidator.IsLoopbackHost("::1"));
+        Assert.False(CoreServiceValidator.IsLoopbackHost("192.168.1.1"));
+        Assert.False(CoreServiceValidator.IsLoopbackHost("example.com"));
+
+        Assert.True(CoreServiceValidator.IsValidPort(7890));
+        Assert.False(CoreServiceValidator.IsValidPort(80));
+        Assert.False(CoreServiceValidator.IsValidPort(70000));
+        Assert.False(CoreServiceValidator.IsValidPort(null));
+    }
+
+    [Fact]
+    public void NetworkDiagnostics_DialTimeoutFilter_IgnoresDirectRejectAndUdpTimeouts()
+    {
+        // DIRECT and REJECT timeouts must never trigger proxy/TUN recovery or kick games
+        Assert.False(NetworkDiagnostics.IsDialTimeoutLogLine(
+            "level=warning msg=\"[TCP] dial DIRECT (match RuleSet/meta-cn) 198.18.0.1:51234(League of Legends.exe) --> 113.96.1.1:443 error: i/o timeout\""));
+        Assert.False(NetworkDiagnostics.IsDialTimeoutLogLine(
+            "level=warning msg=\"[TCP] dial REJECT 198.18.0.1:51235 --> ads.example.com:443 error: context deadline exceeded\""));
+
+        // UDP game/STUN/QUIC timeouts must never trigger global recovery
+        Assert.False(NetworkDiagnostics.IsDialTimeoutLogLine(
+            "level=warning msg=\"[UDP] dial HK 198.18.0.1:51236(League of Legends.exe) --> 1.2.3.4:5000 error: i/o timeout\""));
+
+        // Real TCP proxy timeouts still match and extract the failing outbound name
+        var proxyTimeout = "time=\"2026-12-12T02:01:28+08:00\" level=warning msg=\"[TCP] dial JP (match RuleSet/meta-google) 127.0.0.1:63559(zen.exe) --> www.google.com:443 error: context deadline exceeded\"";
+        Assert.True(NetworkDiagnostics.IsDialTimeoutLogLine(proxyTimeout));
+        Assert.True(NetworkDiagnostics.TryExtractDialTimeoutProxy(proxyTimeout, out var proxyName));
+        Assert.Equal("JP", proxyName);
+    }
+
+    [Fact]
+    public void Compile_SuspendTunForGameMode_DisablesTunWithoutMutatingPersistedStack()
+    {
+        var snapshot = WorkspaceRepository.CreateStarterWorkspace();
+        snapshot.Settings.TunStack = "mixed";
+        snapshot.Settings.TunStrictRoute = true;
+
+        var suspended = MihomoConfigCompiler.Compile(snapshot, suspendTun: true);
+        Assert.False(suspended.HasErrors);
+        Assert.Contains("tun:\n  enable: false", suspended.Yaml.Replace("\r\n", "\n"));
+        Assert.Equal("mixed", snapshot.Settings.TunStack);
+        Assert.True(snapshot.Settings.TunStrictRoute);
+
+        var restored = MihomoConfigCompiler.Compile(snapshot, suspendTun: false);
+        Assert.False(restored.HasErrors);
+        Assert.Contains("tun:\n  enable: true", restored.Yaml.Replace("\r\n", "\n"));
+        Assert.Contains("stack: mixed", restored.Yaml);
+    }
+
+    [Fact]
+    public void GameModeDetector_And_StateTracker_HandlesLolDetectionHysteresisAndManualSuppress()
+    {
+        // Always-on launchers/trays must NOT trigger Game Mode by default
+        Assert.Null(GameModeDetector.MatchRunningGameProcess(
+            ["wegame", "ACE-Tray", "QQ", "zen"],
+            GameModeDetector.DefaultGameProcessNames));
+
+        // Matches LOL client/game regardless of .exe suffix or casing
+        Assert.Equal(
+            "LeagueClient.exe",
+            GameModeDetector.MatchRunningGameProcess(["wegame", "leagueclient", "ACE-Tray"], GameModeDetector.DefaultGameProcessNames));
+        Assert.Equal(
+            "League of Legends.exe",
+            GameModeDetector.MatchRunningGameProcess(["League of Legends"], GameModeDetector.DefaultGameProcessNames));
+
+        var tracker = new GameModeStateTracker(exitGracePeriod: TimeSpan.FromSeconds(15));
+        var t0 = new DateTimeOffset(2026, 12, 12, 2, 0, 0, TimeSpan.Zero);
+
+        // Enters immediately on LOL lobby launch
+        var e1 = tracker.Evaluate("LeagueClient.exe", t0);
+        Assert.True(e1.IsActive);
+        Assert.True(e1.EnteredNow);
+        Assert.False(e1.ExitedNow);
+        Assert.Equal("LeagueClient.exe", e1.ActiveProcessName);
+
+        // Seamless handoff to in-game executable without exiting
+        var e2 = tracker.Evaluate("League of Legends.exe", t0.AddSeconds(10));
+        Assert.True(e2.IsActive);
+        Assert.False(e2.EnteredNow);
+        Assert.False(e2.ExitedNow);
+        Assert.Equal("League of Legends.exe", e2.ActiveProcessName);
+
+        // Brief 10s absence stays inside 15s grace period (no TUN flapping between matches)
+        var e3 = tracker.Evaluate(null, t0.AddSeconds(20));
+        Assert.True(e3.IsActive);
+        Assert.False(e3.ExitedNow);
+
+        // After 15s continuous absence, exits cleanly
+        var e4 = tracker.Evaluate(null, t0.AddSeconds(26));
+        Assert.False(e4.IsActive);
+        Assert.True(e4.ExitedNow);
+
+        // Re-enter then manually suppress: stays suppressed while game still runs
+        var e5 = tracker.Evaluate("LeagueClient.exe", t0.AddSeconds(40));
+        Assert.True(e5.EnteredNow);
+        tracker.SuppressUntilAllExit(t0.AddSeconds(42));
+        var e6 = tracker.Evaluate("LeagueClient.exe", t0.AddSeconds(46));
+        Assert.False(e6.IsActive);
+
+        // Once game closes past grace period, auto-detection arms again for next session
+        tracker.Evaluate(null, t0.AddSeconds(65));
+        var e7 = tracker.Evaluate("LeagueClient.exe", t0.AddSeconds(70));
+        Assert.True(e7.IsActive);
+        Assert.True(e7.EnteredNow);
+    }
+
+    [Fact]
+    public async Task MainViewModel_AutoGameMode_AndLolBypassPreset_AndTrayTooltip_WorkCleanly()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"AsyaWave_GameMode_{Guid.NewGuid():N}");
+        try
+        {
+            using var vm = new MainViewModel(tempDir);
+            Assert.True(vm.AutoGameModeEnabled);
+            Assert.True(vm.GameModePauseTun);
+            Assert.Contains("LeagueClient.exe", vm.GameModeProcessesText, StringComparison.OrdinalIgnoreCase);
+
+            // Built-in game bypass preset includes LOL, WeGame, and ACE anti-cheat processes
+            vm.AddCommonAccelerators();
+            Assert.Contains("League of Legends.exe", vm.BypassProcessesText, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("LeagueClient.exe", vm.BypassProcessesText, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("SGuard64.exe", vm.BypassProcessesText, StringComparison.OrdinalIgnoreCase);
+
+            // Simulate configured TUN + running core, then detect LOL
+            vm.CurrentSnapshotForTest.Settings.TunStack = "mixed";
+            vm.TunStack = "mixed";
+            vm.IsCoreRunning = true;
+
+            var t0 = new DateTimeOffset(2026, 12, 12, 2, 10, 0, TimeSpan.Zero);
+            await vm.ProcessGameModeTickForTestAsync(["wegame", "LeagueClient"], t0);
+            Assert.True(vm.IsGameModeActive);
+            Assert.Equal("LeagueClient.exe", vm.ActiveGameProcessName);
+            Assert.True(vm.IsGameModeTunSuspended);
+            Assert.Equal("mixed", vm.CurrentSnapshotForTest.Settings.TunStack);
+            Assert.Equal("TUN 游戏暂停", vm.HomeTunPillText);
+
+            var gameTip = AsyaWave.Desktop.App.BuildTrayToolTip(true, true, false, 7890, "↑ 1.0 KB/s", "↓ 2.0 KB/s", isGameModeActive: true, isGameModeTunSuspended: true);
+            Assert.Contains("游戏模式", gameTip);
+            Assert.Contains("TUN 已暂停", gameTip);
+            Assert.True(gameTip.Length <= 127);
+
+            // Exit game and wait past 15s grace period -> restores TUN cleanly
+            await vm.ProcessGameModeTickForTestAsync(["wegame"], t0.AddSeconds(20));
+            Assert.False(vm.IsGameModeActive);
+            Assert.False(vm.IsGameModeTunSuspended);
+            Assert.Equal("mixed", vm.CurrentSnapshotForTest.Settings.TunStack);
+
+            // Manual exit suppresses re-entry during same session
+            await vm.ProcessGameModeTickForTestAsync(["League of Legends"], t0.AddSeconds(30));
+            Assert.True(vm.IsGameModeActive);
+            Assert.True(vm.IsGameModeTunSuspended);
+            await vm.ExitGameModeManuallyAsync();
+            Assert.False(vm.IsGameModeActive);
+            Assert.False(vm.IsGameModeTunSuspended);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore */ }
+        }
+    }
+
+    [Fact]
+    public async Task FateTrigger_S1GameProcessDetection_BypassPreset_AndWorkspaceMigration_Work()
+    {
+        // Prefer the actual UE5 game binary when both launcher and game client are running
+        Assert.Equal(
+            "S1Game-Win64-Shipping.exe",
+            GameModeDetector.MatchRunningGameProcess(
+                ["wegame", "FateTrigger", "S1Game-Win64-Shipping"],
+                GameModeDetector.DefaultGameProcessNames));
+        Assert.Contains("S1Game-Win64-Shipping.exe", GameModeDetector.DefaultBypassPresetProcessNames, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("FateTrigger.exe", GameModeDetector.DefaultBypassPresetProcessNames, StringComparer.OrdinalIgnoreCase);
+
+        var tempDir = Path.Combine(Path.GetTempPath(), $"AsyaWave_FateTrigger_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var dbPath = Path.Combine(tempDir, "workspace_v2.db");
+            var repo = new WorkspaceRepository(dbPath);
+            var legacy = WorkspaceRepository.CreateStarterWorkspace();
+            // Simulate an earlier 1.1.11 workspace that only stored FateTrigger.exe
+            legacy.Settings.GameModeProcessNames = ["LeagueClient.exe", "FateTrigger.exe"];
+            repo.Save(legacy);
+
+            var migrated = repo.LoadOrCreateDefault();
+            Assert.NotNull(migrated.Settings.GameModeProcessNames);
+            Assert.Contains("S1Game-Win64-Shipping.exe", migrated.Settings.GameModeProcessNames, StringComparer.OrdinalIgnoreCase);
+            Assert.True(
+                migrated.Settings.GameModeProcessNames.IndexOf("S1Game-Win64-Shipping.exe") <
+                migrated.Settings.GameModeProcessNames.IndexOf("FateTrigger.exe"));
+
+            var compiled = MihomoConfigCompiler.Compile(migrated);
+            Assert.Contains("+.anticheatexpert.com:", compiled.Yaml);
+            Assert.Contains("+.wegame.com:", compiled.Yaml);
+
+            using var vm = new MainViewModel(tempDir);
+            vm.CurrentSnapshotForTest.Settings.TunStack = "mixed";
+            vm.TunStack = "mixed";
+            vm.IsCoreRunning = true;
+
+            var t0 = new DateTimeOffset(2026, 12, 12, 11, 30, 0, TimeSpan.Zero);
+            await vm.ProcessGameModeTickForTestAsync(["S1Game-Win64-Shipping"], t0);
+            Assert.True(vm.IsGameModeActive);
+            Assert.Equal("S1Game-Win64-Shipping.exe", vm.ActiveGameProcessName);
+            Assert.True(vm.IsGameModeTunSuspended);
+            Assert.Equal("游戏模式 · S1Game-Win64-Shipping", vm.GameModeHomePillText);
+
+            // Game Mode modal: open, add/remove manual process, toggle running process, and close
+            vm.OpenGameModeModal();
+            Assert.True(vm.IsGameModeModalOpen);
+            Assert.Contains("S1Game-Win64-Shipping.exe", vm.GameModeProcessChips, StringComparer.OrdinalIgnoreCase);
+
+            vm.GameModeManualProcessInput = "CustomShooter";
+            vm.AddGameModeManualProcess();
+            Assert.Equal(string.Empty, vm.GameModeManualProcessInput);
+            Assert.Contains("CustomShooter.exe", vm.GameModeProcessChips, StringComparer.OrdinalIgnoreCase);
+
+            vm.RemoveGameModeProcess("CustomShooter.exe");
+            Assert.DoesNotContain("CustomShooter.exe", vm.GameModeProcessChips, StringComparer.OrdinalIgnoreCase);
+
+            var sampleProc = new RunningProcessItemViewModel { ProcessName = "DeltaTest.exe", IsBypassed = false };
+            vm.ToggleGameModeRunningProcess(sampleProc);
+            Assert.Contains("DeltaTest.exe", vm.GameModeProcessChips, StringComparer.OrdinalIgnoreCase);
+            vm.ToggleGameModeRunningProcess(sampleProc);
+            Assert.DoesNotContain("DeltaTest.exe", vm.GameModeProcessChips, StringComparer.OrdinalIgnoreCase);
+
+            // Connection detail one-click add/remove for Game Mode
+            var connVm = new ConnectionItemViewModel(new ConnectionRecord
+            {
+                Id = "conn-game-1",
+                Process = "NewFpsGame.exe",
+                Host = "match.example.com",
+                DestinationPort = "17819",
+                Network = "udp",
+                InboundType = "Tun"
+            });
+            vm.SelectedConnectionDetail = connVm;
+            Assert.False(vm.IsSelectedConnectionInGameMode);
+            Assert.Equal("+ 加入游戏模式", vm.SelectedConnectionGameModeButtonText);
+            vm.ToggleConnectionProcessInGameMode(connVm);
+            Assert.True(vm.IsSelectedConnectionInGameMode);
+            Assert.Equal("✓ 已在游戏模式", vm.SelectedConnectionGameModeButtonText);
+            Assert.Contains("NewFpsGame.exe", vm.GameModeProcessChips, StringComparer.OrdinalIgnoreCase);
+            vm.ToggleConnectionProcessInGameMode(connVm);
+            Assert.False(vm.IsSelectedConnectionInGameMode);
+
+            vm.CloseAllModals();
+            Assert.False(vm.IsGameModeModalOpen);
+
+            vm.AutoGameModeEnabled = false;
+            Assert.Equal("游戏模式 关", vm.GameModeHomePillText);
         }
         finally
         {

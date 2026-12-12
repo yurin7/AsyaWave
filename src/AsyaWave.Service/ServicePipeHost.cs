@@ -1,9 +1,11 @@
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using AsyaWave.Core.Mihomo;
+using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 
 namespace AsyaWave.Service;
@@ -27,6 +29,10 @@ internal sealed class ServicePipeHost : IDisposable
     private readonly string? _coreBinaryPathOverride;
     private readonly SemaphoreSlim _coreLock = new(1, 1);
     private readonly WindowsProcessJob _processJob = new();
+    private readonly HttpClient _apiHttp = new(new HttpClientHandler { UseProxy = false })
+    {
+        Timeout = TimeSpan.FromSeconds(2)
+    };
     private readonly object _logLock = new();
     private readonly object _procLock = new();
     private readonly Queue<CoreServiceLogEntry> _logs = new();
@@ -35,6 +41,11 @@ internal sealed class ServicePipeHost : IDisposable
     private Process? _coreProcess;
     private string _activeRuntimeDir = string.Empty;
     private int? _ownerPid;
+    private string? _ownerUserSid;
+    private int? _activeMixedPort;
+    private string? _activeApiHost;
+    private int? _activeApiPort;
+    private string? _activeApiSecret;
     private CancellationTokenSource? _ownerWatchCts;
 
     public ServicePipeHost(string? pipeName = null, string? coreBinaryPathOverride = null)
@@ -243,6 +254,7 @@ internal sealed class ServicePipeHost : IDisposable
         await _coreLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            await DisableTunGracefullyAsync().ConfigureAwait(false);
             StopCoreInternal();
             ClearLogs();
 
@@ -286,6 +298,11 @@ internal sealed class ServicePipeHost : IDisposable
                 _coreProcess = proc;
                 _activeRuntimeDir = fullRuntimeDir;
                 _ownerPid = req.OwnerPid;
+                _ownerUserSid = CoreServiceValidator.IsValidWindowsSid(req.OwnerUserSid) ? req.OwnerUserSid!.Trim() : null;
+                _activeMixedPort = CoreServiceValidator.IsValidPort(req.MixedPort) ? req.MixedPort : null;
+                _activeApiHost = CoreServiceValidator.IsLoopbackHost(req.ApiHost) ? req.ApiHost!.Trim() : null;
+                _activeApiPort = CoreServiceValidator.IsValidPort(req.ApiPort) ? req.ApiPort : null;
+                _activeApiSecret = req.ApiSecret;
             }
 
             await Task.Delay(380, ct).ConfigureAwait(false);
@@ -374,8 +391,8 @@ internal sealed class ServicePipeHost : IDisposable
 
                     if (!alive)
                     {
-                        AppendLog("[SERVICE] 主程序已退出，服务自动停止 Mihomo 内核。");
-                        await StopCoreAsync().ConfigureAwait(false);
+                        AppendLog("[SERVICE] 主程序已退出，服务自动优雅关闭 TUN、停止 Mihomo 并清理残留代理...");
+                        await StopCoreAsync(cleanupOrphanOwnerNetwork: true).ConfigureAwait(false);
                         break;
                     }
                 }
@@ -387,16 +404,132 @@ internal sealed class ServicePipeHost : IDisposable
         }, token);
     }
 
-    public async Task StopCoreAsync()
+    public async Task StopCoreAsync(bool cleanupOrphanOwnerNetwork = false)
     {
         await _coreLock.WaitAsync().ConfigureAwait(false);
         try
         {
+            string? ownerSid;
+            int? mixedPort;
+            bool hadRunningCore;
+            lock (_procLock)
+            {
+                ownerSid = _ownerUserSid;
+                mixedPort = _activeMixedPort;
+                hadRunningCore = _coreProcess is not null;
+            }
+
+            if (hadRunningCore)
+                await DisableTunGracefullyAsync().ConfigureAwait(false);
+
             StopCoreInternal();
+
+            if (cleanupOrphanOwnerNetwork)
+            {
+                if (TryClearOrphanUserSystemProxy(ownerSid, mixedPort))
+                    AppendLog($"[SERVICE] 已自动清理主程序遗留的系统代理 (127.0.0.1:{mixedPort})。");
+            }
+
+            if (hadRunningCore || cleanupOrphanOwnerNetwork)
+                FlushSystemDnsCache();
         }
         finally
         {
             _coreLock.Release();
+        }
+    }
+
+    private async Task DisableTunGracefullyAsync()
+    {
+        string? apiHost;
+        int? apiPort;
+        string? apiSecret;
+        lock (_procLock)
+        {
+            if (_coreProcess is null) return;
+            try
+            {
+                if (_coreProcess.HasExited) return;
+            }
+            catch
+            {
+                return;
+            }
+            apiHost = _activeApiHost;
+            apiPort = _activeApiPort;
+            apiSecret = _activeApiSecret;
+        }
+
+        if (!CoreServiceValidator.IsLoopbackHost(apiHost) || !CoreServiceValidator.IsValidPort(apiPort))
+            return;
+
+        try
+        {
+            using var quickCts = new CancellationTokenSource(1200);
+            var url = $"http://{apiHost}:{apiPort}/configs";
+            using var req = new HttpRequestMessage(HttpMethod.Patch, url);
+            if (!string.IsNullOrWhiteSpace(apiSecret))
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiSecret);
+            req.Content = new StringContent("{\"tun\":{\"enable\":false}}", Encoding.UTF8, "application/json");
+            using var resp = await _apiHttp.SendAsync(req, quickCts.Token).ConfigureAwait(false);
+            if (resp.IsSuccessStatusCode)
+                await Task.Delay(220, quickCts.Token).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Controller may already be down
+        }
+    }
+
+    private static bool TryClearOrphanUserSystemProxy(string? userSid, int? mixedPort)
+    {
+        if (!OperatingSystem.IsWindows())
+            return false;
+        if (!CoreServiceValidator.IsValidWindowsSid(userSid) || mixedPort is not int port || !CoreServiceValidator.IsValidPort(port))
+            return false;
+
+        try
+        {
+            using var key = Registry.Users.OpenSubKey(
+                $@"{userSid!.Trim()}\Software\Microsoft\Windows\CurrentVersion\Internet Settings",
+                writable: true);
+            if (key is null)
+                return false;
+
+            if (key.GetValue("ProxyEnable") is not int enabled || enabled != 1)
+                return false;
+
+            var server = key.GetValue("ProxyServer") as string;
+            if (string.IsNullOrWhiteSpace(server))
+                return false;
+
+            var expected = $"127.0.0.1:{port}";
+            if (!server.Equals(expected, StringComparison.OrdinalIgnoreCase) &&
+                !server.Contains(expected, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            key.SetValue("ProxyEnable", 0, RegistryValueKind.DWord);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void FlushSystemDnsCache()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+        try
+        {
+            DnsFlushResolverCache();
+        }
+        catch
+        {
+            // Best-effort DNS cache flush
         }
     }
 
@@ -410,6 +543,11 @@ internal sealed class ServicePipeHost : IDisposable
         lock (_procLock)
         {
             _ownerPid = null;
+            _ownerUserSid = null;
+            _activeMixedPort = null;
+            _activeApiHost = null;
+            _activeApiPort = null;
+            _activeApiSecret = null;
             _activeRuntimeDir = string.Empty;
             proc = _coreProcess;
             _coreProcess = null;
@@ -453,9 +591,14 @@ internal sealed class ServicePipeHost : IDisposable
     public void Dispose()
     {
         StopCoreInternal();
+        _apiHttp.Dispose();
         _processJob.Dispose();
         _coreLock.Dispose();
     }
+
+    [DllImport("dnsapi.dll", EntryPoint = "DnsFlushResolverCache")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DnsFlushResolverCache();
 
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

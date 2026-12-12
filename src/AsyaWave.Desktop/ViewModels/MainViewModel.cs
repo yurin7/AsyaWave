@@ -40,11 +40,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly object _logLock = new();
     private readonly object _testStateLock = new();
     private readonly object _recoveryLock = new();
+    private readonly object _gameModeLock = new();
     private readonly DialTimeoutRecoveryTracker _timeoutRecovery = new();
+    private readonly HashSet<string> _recentTimeoutProxies = new(StringComparer.OrdinalIgnoreCase);
+    private readonly GameModeStateTracker _gameModeTracker = new();
     private CancellationTokenSource? _recoveryDebounceCts;
+    private CancellationTokenSource? _gameModeCts;
     private WindowsPowerResumeWatcher? _powerResumeWatcher;
     private string _lastPhysicalNetSig = string.Empty;
     private bool _systemNetworkHooksRegistered;
+    private bool _gameModeUserOverrodeTun;
     private DateTimeOffset _lastRelaySniDiagUtc = DateTimeOffset.MinValue;
     private readonly HashSet<string> _testingNodeIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _syncingSubIds = new(StringComparer.OrdinalIgnoreCase);
@@ -261,6 +266,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _systemProxyEnabled;
     [ObservableProperty] private bool _systemProxyGuardEnabled = true;
     [ObservableProperty] private string _bypassProcessesText = string.Empty;
+    [ObservableProperty] private bool _autoGameModeEnabled = true;
+    [ObservableProperty] private bool _gameModePauseTun = true;
+    [ObservableProperty] private string _gameModeProcessesText = string.Empty;
+    [ObservableProperty] private bool _isGameModeActive;
+    [ObservableProperty] private string _activeGameProcessName = string.Empty;
+    [ObservableProperty] private bool _isGameModeTunSuspended;
     [ObservableProperty] private string _coreChannel = "bundled";
     [ObservableProperty] private string _updateChannel = "release";
     [ObservableProperty] private bool _isCheckingUpdate;
@@ -292,17 +303,61 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _coreLogsText = "等待内核启动...";
 
     public bool IsTunEnabled => !string.IsNullOrEmpty(TunStack);
-    public bool HasTunRuntimeWarning => !string.IsNullOrEmpty(TunRuntimeWarning);
-    public bool CanRetryTunActivation => IsCoreRunning && IsTunEnabled && !IsTunRuntimeActive;
-    public bool IsTunHealthyActive => IsCoreRunning && IsTunRuntimeActive && !HasTunRuntimeWarning;
+    public bool ShouldSuspendTunForGameMode => IsGameModeActive && GameModePauseTun && !_gameModeUserOverrodeTun && IsTunEnabled;
+    public bool HasTunRuntimeWarning => !string.IsNullOrEmpty(TunRuntimeWarning) && !IsGameModeTunSuspended;
+    public bool CanRetryTunActivation => IsCoreRunning && IsTunEnabled && !IsTunRuntimeActive && !IsGameModeTunSuspended;
+    public bool IsTunHealthyActive => IsCoreRunning && IsTunRuntimeActive && !HasTunRuntimeWarning && !IsGameModeTunSuspended;
     public bool IsTunStatusNeutral => !IsTunHealthyActive && !HasTunRuntimeWarning;
-    public bool IsHomeTunPillActive => IsCoreRunning && IsTunRuntimeActive;
+    public bool IsHomeTunPillActive => IsCoreRunning && IsTunRuntimeActive && !IsGameModeTunSuspended;
+    public string GameModeHomePillText
+    {
+        get
+        {
+            if (!AutoGameModeEnabled) return "游戏模式 关";
+            if (IsGameModeActive && !string.IsNullOrWhiteSpace(ActiveGameProcessName))
+                return $"游戏模式 · {Path.GetFileNameWithoutExtension(ActiveGameProcessName)}";
+            return "游戏模式";
+        }
+    }
+    public string GameModeWatchedCountText => $"已配置 {GameModeProcessChips.Count} 个游戏进程";
+    public string GameModeStatusText
+    {
+        get
+        {
+            if (!AutoGameModeEnabled)
+                return "已关闭：不会自动检测游戏进程，保持当前 TUN 接管状态";
+            if (IsGameModeActive)
+            {
+                return IsGameModeTunSuspended
+                    ? $"已激活 ({ActiveGameProcessName})：已暂停 TUN 虚拟网卡，游戏跳过 AsyaWave 接管（正常走其它游戏加速器或物理网卡直连），浏览器仍走系统代理，退出游戏 15 秒后自动恢复 TUN"
+                    : $"已激活 ({ActiveGameProcessName})：已暂停后台 3D 渲染并抑制超时重建（当前未开启自动暂停 TUN，建议打开开关让游戏彻底跳过虚拟网卡）";
+            }
+            return GameModePauseTun
+                ? $"待机监控中（已配置 {GameModeProcessChips.Count} 个游戏）：名单内游戏启动后自动暂停 TUN，跳过 AsyaWave 接管，正常走其它游戏加速器或直连"
+                : $"待机监控中（已配置 {GameModeProcessChips.Count} 个游戏）：检测到游戏时暂停后台渲染并抑制超时重建（当前不自动暂停 TUN）";
+        }
+    }
+    public bool IsSelectedConnectionInGameMode
+    {
+        get
+        {
+            if (SelectedConnectionDetail is not { CanCreateProcessRule: true } detail)
+                return false;
+            var normalized = GameModeDetector.NormalizeProcessNames([detail.ProcessName]).FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(normalized)) return false;
+            var list = _ws?.Settings.GameModeProcessNames ?? [.. GameModeDetector.DefaultGameProcessNames];
+            return list.Any(p => string.Equals(p, normalized, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+    public string SelectedConnectionGameModeButtonText =>
+        IsSelectedConnectionInGameMode ? "✓ 已在游戏模式" : "+ 加入游戏模式";
     public string HomeTunPillText
     {
         get
         {
             if (!IsTunEnabled) return "TUN 关";
             if (!IsCoreRunning) return "TUN 预设";
+            if (IsGameModeTunSuspended) return "TUN 游戏暂停";
             return IsTunRuntimeActive ? $"TUN · {TunStack.ToUpperInvariant()}" : "TUN 未生效";
         }
     }
@@ -316,6 +371,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     : "当前为仅端口代理模式（不会创建虚拟网卡）";
             if (!IsTunEnabled)
                 return "当前正在运行：仅端口代理模式";
+            if (IsGameModeTunSuspended)
+                return $"游戏模式已激活 ({ActiveGameProcessName})：已临时暂停 TUN（保留系统代理），退出游戏后自动恢复 {TunStack.ToUpperInvariant()}";
             if (IsTunRuntimeActive)
                 return HasTunRuntimeWarning
                     ? $"✓ TUN 已激活 ({TunStack.ToUpperInvariant()}) · ⚠ {TunRuntimeWarning}"
@@ -382,6 +439,40 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsHomeTunPillActive));
         OnPropertyChanged(nameof(HomeTunPillText));
         OnPropertyChanged(nameof(TunLiveStatusText));
+    }
+
+    partial void OnIsGameModeActiveChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShouldSuspendTunForGameMode));
+        OnPropertyChanged(nameof(GameModeHomePillText));
+        OnPropertyChanged(nameof(GameModeStatusText));
+        OnPropertyChanged(nameof(HomeTunPillText));
+        OnPropertyChanged(nameof(TunLiveStatusText));
+    }
+
+    partial void OnActiveGameProcessNameChanged(string value)
+    {
+        OnPropertyChanged(nameof(GameModeHomePillText));
+        OnPropertyChanged(nameof(GameModeStatusText));
+        OnPropertyChanged(nameof(TunLiveStatusText));
+    }
+
+    partial void OnIsGameModeTunSuspendedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(HasTunRuntimeWarning));
+        OnPropertyChanged(nameof(CanRetryTunActivation));
+        OnPropertyChanged(nameof(IsTunHealthyActive));
+        OnPropertyChanged(nameof(IsTunStatusNeutral));
+        OnPropertyChanged(nameof(IsHomeTunPillActive));
+        OnPropertyChanged(nameof(HomeTunPillText));
+        OnPropertyChanged(nameof(TunLiveStatusText));
+        OnPropertyChanged(nameof(GameModeStatusText));
+    }
+
+    partial void OnSelectedConnectionDetailChanged(ConnectionItemViewModel? value)
+    {
+        OnPropertyChanged(nameof(IsSelectedConnectionInGameMode));
+        OnPropertyChanged(nameof(SelectedConnectionGameModeButtonText));
     }
 
     partial void OnIsServiceOutdatedChanged(bool value) => OnPropertyChanged(nameof(TunAuthBadgeText));
@@ -631,6 +722,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<RunningProcessItemViewModel> RunningProcesses { get; } = [];
     private readonly List<RunningProcessItemViewModel> _allRunningProcesses = [];
 
+    [ObservableProperty] private bool _isGameModeModalOpen;
+    [ObservableProperty] private string _gameModeManualProcessInput = string.Empty;
+    [ObservableProperty] private string _gameModeProcessSearchQuery = string.Empty;
+    public ObservableCollection<string> GameModeProcessChips { get; } = [];
+    public ObservableCollection<RunningProcessItemViewModel> GameModeRunningProcesses { get; } = [];
+    private readonly List<RunningProcessItemViewModel> _allGameModeRunningProcesses = [];
+
     public ProxyProtocol[] AllProtocols { get; } = Enum.GetValues<ProxyProtocol>();
     public ProxyGroupType[] AllGroupTypes { get; } = Enum.GetValues<ProxyGroupType>();
     public RuleKind[] EditableRuleKinds { get; } =
@@ -658,7 +756,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _repo = new WorkspaceRepository(Path.Combine(appData, "workspace_v2.db"));
         _mihomo = new MihomoService(
             Path.Combine(appData, "runtime"),
-            allowCoreService: !_isTestMode);
+            allowCoreService: !_isTestMode,
+            ownerUserSid: _isTestMode ? null : WindowsSystemProxy.GetCurrentUserSid());
 
         _mihomo.TrafficReceived += OnTrafficReceived;
         _mihomo.ConnectionsReceived += OnConnectionsReceived;
@@ -678,6 +777,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _ = ProbeCoreAsync();
             StartSystemProxyGuardLoop();
             RegisterSystemPowerAndNetworkHooks();
+            StartGameModeMonitorLoop();
         }
     }
 
@@ -704,6 +804,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             WindowsSystemProxy.SetSystemProxy(false, _ws.Settings.MixedPort);
             OnCoreLogReceived("[CORE] 已清理上次遗留的系统代理设置");
+        }
+
+        // Evaluate running games once before auto-starting Mihomo so we launch directly with TUN paused
+        // instead of creating Wintun and tearing it down 1.8s later.
+        if (AutoGameModeEnabled)
+        {
+            var running = GameModeDetector.SnapshotRunningProcessNames();
+            await ProcessGameModeTickAsync(running, DateTimeOffset.UtcNow, CancellationToken.None);
         }
 
         bool shouldAutoStart = await Dispatcher.UIThread.InvokeAsync(() =>
@@ -788,8 +896,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         try
         {
-            var (ok, msg) = await _mihomo.ApplyAndStartOrReloadAsync(_ws);
-            if (!ok && !string.IsNullOrWhiteSpace(msg))
+            bool suspendTun = ShouldSuspendTunForGameMode;
+            var (ok, msg) = await _mihomo.ApplyAndStartOrReloadAsync(_ws, suspendTun: suspendTun);
+            if (ok)
+                IsGameModeTunSuspended = suspendTun;
+            else if (!string.IsNullOrWhiteSpace(msg))
                 ShowToast(msg, "warn");
         }
         catch
@@ -805,9 +916,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _isIntentionalStopOrRestart = true;
         try
         {
-            var (ok, msg) = await _mihomo.ApplyAndStartOrReloadAsync(_ws, forceRestart: true);
+            bool suspendTun = ShouldSuspendTunForGameMode;
+            var (ok, msg) = await _mihomo.ApplyAndStartOrReloadAsync(_ws, forceRestart: true, suspendTun: suspendTun);
             if (ok)
             {
+                IsGameModeTunSuspended = suspendTun;
                 if (flushDns)
                     await Task.Run(WindowsSystemProxy.FlushDnsCache);
                 ShowToast(successToast);
@@ -975,8 +1088,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 try
                 {
                     if (SystemProxyEnabled || WindowsSystemProxy.IsSystemProxyPointingToLocalPort(_ws.Settings.MixedPort))
-                        WindowsSystemProxy.SetSystemProxy(false, _ws.Settings.MixedPort);
+                        await WindowsSystemProxy.SetSystemProxyAsync(false, _ws.Settings.MixedPort);
                     await _mihomo.StopAsync();
+                    IsGameModeTunSuspended = false;
                     if (hadTun)
                         await Task.Run(WindowsSystemProxy.FlushDnsCache);
                 }
@@ -1010,11 +1124,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _isIntentionalStopOrRestart = true;
             try
             {
-                var (ok, msg) = await _mihomo.ApplyAndStartOrReloadAsync(_ws, forceRestart: true);
+                bool suspendTun = ShouldSuspendTunForGameMode;
+                var (ok, msg) = await _mihomo.ApplyAndStartOrReloadAsync(_ws, forceRestart: true, suspendTun: suspendTun);
                 if (ok)
                 {
+                    IsGameModeTunSuspended = suspendTun;
                     if (SystemProxyEnabled)
-                        WindowsSystemProxy.SetSystemProxy(true, _ws.Settings.MixedPort, _ws.Settings.SystemProxyBypass);
+                        await WindowsSystemProxy.SetSystemProxyAsync(true, _ws.Settings.MixedPort, _ws.Settings.SystemProxyBypass);
                     if (IsTunEnabled)
                         await Task.Run(WindowsSystemProxy.FlushDnsCache);
                     CoreRunningVisualChanged?.Invoke(true, true);
@@ -1023,12 +1139,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 {
                     IsCoreRunning = false;
                     IsTunRuntimeActive = false;
+                    IsGameModeTunSuspended = false;
                     TxButtonText = "启动代理";
                     CoreStatusBadge = "内核就绪";
                     if (!_isTestMode && WindowsSystemProxy.IsSystemProxyPointingToLocalPort(_ws.Settings.MixedPort))
-                        WindowsSystemProxy.SetSystemProxy(false, _ws.Settings.MixedPort);
+                        await WindowsSystemProxy.SetSystemProxyAsync(false, _ws.Settings.MixedPort);
                 }
-                ShowToast(msg);
+                ShowToast(suspendTun && ok
+                    ? $"游戏模式生效中 ({ActiveGameProcessName}) · 已以系统代理模式启动并暂缓 TUN"
+                    : msg);
             }
             finally
             {
@@ -1173,6 +1292,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         IsConnectionDetailOpen = false;
         IsUwpModalOpen = false;
         IsProcessPickerModalOpen = false;
+        IsGameModeModalOpen = false;
     }
 
     partial void OnImportTextChanged(string value)
@@ -3306,6 +3426,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnProcessSearchQueryChanged(string value) => ApplyProcessFilter();
 
+    partial void OnGameModeProcessSearchQueryChanged(string value) => ApplyGameModeProcessFilter();
+
     private void StartSystemProxyGuardLoop()
     {
         try { _proxyGuardCts?.Cancel(); } catch { /* ignore */ }
@@ -3375,29 +3497,400 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             pushUndo: false);
     }
 
+    partial void OnAutoGameModeEnabledChanged(bool value)
+    {
+        if (_isSyncingSettings || _ws is null || _ws.Settings.AutoGameModeEnabled == value) return;
+        _ws.Settings.AutoGameModeEnabled = value;
+        _repo.Save(_ws);
+        OnPropertyChanged(nameof(GameModeHomePillText));
+        OnPropertyChanged(nameof(GameModeStatusText));
+
+        if (!value)
+        {
+            lock (_gameModeLock)
+                _gameModeTracker.Reset();
+            _gameModeUserOverrodeTun = false;
+            IsGameModeActive = false;
+            ActiveGameProcessName = string.Empty;
+            _ = ReconcileGameModeTunAsync("已关闭游戏模式自动检测，正在恢复 TUN 虚拟网卡");
+            ShowToast("已关闭游戏模式自动检测");
+        }
+        else
+        {
+            TriggerImmediateGameModeScan();
+            ShowToast("游戏模式自动检测已开启（名单内游戏启动时将自动暂停 TUN）");
+        }
+    }
+
+    partial void OnGameModePauseTunChanged(bool value)
+    {
+        if (_isSyncingSettings || _ws is null || _ws.Settings.GameModePauseTun == value) return;
+        _ws.Settings.GameModePauseTun = value;
+        _repo.Save(_ws);
+        OnPropertyChanged(nameof(ShouldSuspendTunForGameMode));
+        OnPropertyChanged(nameof(GameModeStatusText));
+
+        if (IsGameModeActive && (IsCoreRunning || _mihomo.IsRunning))
+        {
+            _ = ReconcileGameModeTunAsync(value
+                ? $"游戏模式生效中 ({ActiveGameProcessName})，正在自动暂停 TUN 虚拟网卡"
+                : "已取消游戏时自动暂停 TUN，正在恢复 TUN 虚拟网卡");
+        }
+
+        ShowToast(value
+            ? "游戏模式开启时将自动暂停 TUN 虚拟网卡（保留系统代理）"
+            : "游戏模式开启时将保持 TUN 虚拟网卡运行");
+    }
+
+    [RelayCommand]
+    public void OpenGameModeModal()
+    {
+        CloseAllModals();
+        GameModeManualProcessInput = string.Empty;
+        GameModeProcessSearchQuery = string.Empty;
+        SyncGameModeProcessChips();
+        RefreshGameModeRunningProcesses();
+        IsGameModeModalOpen = true;
+    }
+
+    [RelayCommand]
+    public void RefreshGameModeRunningProcesses()
+    {
+        var watchedSet = new HashSet<string>(
+            GameModeDetector.NormalizeProcessNames(_ws.Settings.GameModeProcessNames ?? [.. GameModeDetector.DefaultGameProcessNames]),
+            StringComparer.OrdinalIgnoreCase);
+
+        _allGameModeRunningProcesses.Clear();
+        foreach (var name in EnumerateRunningExeProcessNames())
+        {
+            _allGameModeRunningProcesses.Add(new RunningProcessItemViewModel
+            {
+                ProcessName = name,
+                IsBypassed = watchedSet.Contains(name)
+            });
+        }
+        ApplyGameModeProcessFilter();
+    }
+
+    private void ApplyGameModeProcessFilter()
+    {
+        var q = (GameModeProcessSearchQuery ?? string.Empty).Trim();
+        GameModeRunningProcesses.Clear();
+        IEnumerable<RunningProcessItemViewModel> src = _allGameModeRunningProcesses;
+        if (!string.IsNullOrEmpty(q))
+            src = src.Where(p => p.ProcessName.Contains(q, StringComparison.OrdinalIgnoreCase));
+
+        foreach (var item in src.OrderByDescending(x => x.IsBypassed).ThenBy(x => x.ProcessName, StringComparer.OrdinalIgnoreCase))
+            GameModeRunningProcesses.Add(item);
+    }
+
+    private void SyncGameModeProcessChips()
+    {
+        var list = GameModeDetector.NormalizeProcessNames(
+            _ws.Settings.GameModeProcessNames ?? [.. GameModeDetector.DefaultGameProcessNames]);
+        _ws.Settings.GameModeProcessNames = list;
+        GameModeProcessesText = string.Join(", ", list);
+
+        GameModeProcessChips.Clear();
+        foreach (var item in list)
+            GameModeProcessChips.Add(item);
+
+        var set = new HashSet<string>(list, StringComparer.OrdinalIgnoreCase);
+        foreach (var proc in _allGameModeRunningProcesses)
+            proc.IsBypassed = set.Contains(proc.ProcessName);
+        if (_allGameModeRunningProcesses.Count > 0)
+            ApplyGameModeProcessFilter();
+
+        OnPropertyChanged(nameof(GameModeWatchedCountText));
+        OnPropertyChanged(nameof(GameModeStatusText));
+        OnPropertyChanged(nameof(GameModeHomePillText));
+        OnPropertyChanged(nameof(IsSelectedConnectionInGameMode));
+        OnPropertyChanged(nameof(SelectedConnectionGameModeButtonText));
+    }
+
+    [RelayCommand]
+    public void AddGameModeManualProcess()
+    {
+        var raw = (GameModeManualProcessInput ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            ShowToast("请输入游戏进程名（例如 S1Game-Win64-Shipping.exe）", "warn");
+            return;
+        }
+
+        var tokens = raw.Split([',', ';', '，', '；', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var toAdd = GameModeDetector.NormalizeProcessNames(tokens);
+        if (toAdd.Count == 0) return;
+
+        var current = GameModeDetector.NormalizeProcessNames(_ws.Settings.GameModeProcessNames ?? [.. GameModeDetector.DefaultGameProcessNames]);
+        var merged = GameModeDetector.NormalizeProcessNames(current.Concat(toAdd));
+        int addedCount = merged.Count - current.Count;
+
+        _ws.Settings.GameModeProcessNames = merged;
+        GameModeManualProcessInput = string.Empty;
+        _repo.Save(_ws);
+        SyncGameModeProcessChips();
+        TriggerImmediateGameModeScan();
+        ShowToast(
+            addedCount > 0
+                ? $"已加入游戏模式：{string.Join(", ", toAdd)}（启动时将自动跳过 AsyaWave 虚拟网卡）"
+                : "该进程已在游戏模式名单中",
+            addedCount > 0 ? "ok" : "info");
+    }
+
+    [RelayCommand]
+    public void RemoveGameModeProcess(string? processName)
+    {
+        if (string.IsNullOrWhiteSpace(processName)) return;
+        var current = GameModeDetector.NormalizeProcessNames(_ws.Settings.GameModeProcessNames ?? [.. GameModeDetector.DefaultGameProcessNames]);
+        int removed = current.RemoveAll(p => string.Equals(p, processName, StringComparison.OrdinalIgnoreCase));
+        if (removed == 0) return;
+
+        _ws.Settings.GameModeProcessNames = current;
+        _repo.Save(_ws);
+        SyncGameModeProcessChips();
+        TriggerImmediateGameModeScan();
+        ShowToast($"已从游戏模式移除：{processName}", "info");
+    }
+
+    [RelayCommand]
+    public void ToggleGameModeRunningProcess(RunningProcessItemViewModel? item)
+    {
+        if (item is null || string.IsNullOrWhiteSpace(item.ProcessName)) return;
+        var current = GameModeDetector.NormalizeProcessNames(_ws.Settings.GameModeProcessNames ?? [.. GameModeDetector.DefaultGameProcessNames]);
+        bool added;
+        if (current.Any(p => string.Equals(p, item.ProcessName, StringComparison.OrdinalIgnoreCase)))
+        {
+            current.RemoveAll(p => string.Equals(p, item.ProcessName, StringComparison.OrdinalIgnoreCase));
+            added = false;
+        }
+        else
+        {
+            current.Add(item.ProcessName);
+            added = true;
+        }
+
+        _ws.Settings.GameModeProcessNames = current;
+        _repo.Save(_ws);
+        SyncGameModeProcessChips();
+        TriggerImmediateGameModeScan();
+        ShowToast(
+            added
+                ? $"已加入游戏模式：{item.ProcessName}（将跳过 AsyaWave 虚拟网卡）"
+                : $"已移出游戏模式：{item.ProcessName}",
+            added ? "ok" : "info");
+    }
+
+    [RelayCommand]
+    public void ApplyGameModeProcesses()
+    {
+        var tokens = (GameModeProcessesText ?? string.Empty)
+            .Split([',', ';', '，', '；', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var normalized = GameModeDetector.NormalizeProcessNames(tokens);
+
+        _ws.Settings.GameModeProcessNames = normalized;
+        _repo.Save(_ws);
+        SyncGameModeProcessChips();
+        TriggerImmediateGameModeScan();
+        ShowToast(
+            normalized.Count > 0
+                ? $"已保存 {normalized.Count} 个游戏模式自动检测进程"
+                : "已清空游戏模式检测进程列表",
+            "ok");
+    }
+
+    [RelayCommand]
+    public void ResetDefaultGameModeProcesses()
+    {
+        var defaults = GameModeDetector.DefaultGameProcessNames.ToList();
+        _ws.Settings.GameModeProcessNames = defaults;
+        _repo.Save(_ws);
+        SyncGameModeProcessChips();
+        TriggerImmediateGameModeScan();
+        ShowToast($"已恢复默认游戏检测列表（共 {defaults.Count} 项，含 LOL / 命运扳机 / Valorant / CS2 等）", "ok");
+    }
+
+    [RelayCommand]
+    public async Task ExitGameModeManuallyAsync()
+    {
+        if (!IsGameModeActive) return;
+        lock (_gameModeLock)
+            _gameModeTracker.SuppressUntilAllExit(DateTimeOffset.UtcNow);
+        _gameModeUserOverrodeTun = false;
+        IsGameModeActive = false;
+        ActiveGameProcessName = string.Empty;
+        OnCoreLogReceived("[GAME MODE] 已手动退出当前游戏模式（本次游戏完全关闭前不会重复自动切入）。");
+        await ReconcileGameModeTunAsync("已手动退出游戏模式，正在恢复 TUN 虚拟网卡");
+        ShowToast("已手动退出游戏模式", "info");
+    }
+
+    private void StartGameModeMonitorLoop()
+    {
+        try { _gameModeCts?.Cancel(); } catch { /* ignore */ }
+        _gameModeCts?.Dispose();
+        _gameModeCts = new CancellationTokenSource();
+        var ct = _gameModeCts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(1800, ct).ConfigureAwait(false);
+                while (!ct.IsCancellationRequested)
+                {
+                    if (Interlocked.CompareExchange(ref _disposed, 0, 0) != 0)
+                        break;
+
+                    if (AutoGameModeEnabled)
+                    {
+                        var running = GameModeDetector.SnapshotRunningProcessNames();
+                        await ProcessGameModeTickAsync(running, DateTimeOffset.UtcNow, ct).ConfigureAwait(false);
+                    }
+
+                    await Task.Delay(4000, ct).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Expected on Dispose
+            }
+            catch
+            {
+                // Isolate background game monitor
+            }
+        }, ct);
+    }
+
+    private void TriggerImmediateGameModeScan()
+    {
+        if (_isTestMode || !AutoGameModeEnabled || Interlocked.CompareExchange(ref _disposed, 0, 0) != 0)
+            return;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var running = GameModeDetector.SnapshotRunningProcessNames();
+                await ProcessGameModeTickAsync(running, DateTimeOffset.UtcNow, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Isolate manual refresh scan
+            }
+        });
+    }
+
+    internal Task ProcessGameModeTickForTestAsync(IEnumerable<string> runningProcessNames, DateTimeOffset utcNow) =>
+        ProcessGameModeTickAsync(runningProcessNames, utcNow, CancellationToken.None);
+
+    private async Task ProcessGameModeTickAsync(
+        IEnumerable<string> runningProcessNames,
+        DateTimeOffset utcNow,
+        CancellationToken ct)
+    {
+        if (!AutoGameModeEnabled)
+            return;
+
+        var watched = _ws.Settings.GameModeProcessNames ?? [.. GameModeDetector.DefaultGameProcessNames];
+        var matched = GameModeDetector.MatchRunningGameProcess(runningProcessNames, watched);
+        GameModeEvaluation eval;
+        lock (_gameModeLock)
+            eval = _gameModeTracker.Evaluate(matched, utcNow);
+
+        await InvokeUiAsync(async () =>
+        {
+            if (ct.IsCancellationRequested || Interlocked.CompareExchange(ref _disposed, 0, 0) != 0)
+                return;
+
+            if (eval.ExitedNow)
+                _gameModeUserOverrodeTun = false;
+
+            IsGameModeActive = eval.IsActive;
+            ActiveGameProcessName = eval.ActiveProcessName ?? string.Empty;
+
+            if (eval.EnteredNow)
+            {
+                OnCoreLogReceived($"[GAME MODE] 检测到游戏进程 {eval.ActiveProcessName}，已自动进入游戏模式（暂停后台 3D 渲染与激进超时重建）。");
+            }
+            else if (eval.ExitedNow)
+            {
+                OnCoreLogReceived("[GAME MODE] 游戏进程已全部退出，退出游戏模式。");
+            }
+
+            if ((IsCoreRunning || _mihomo.IsRunning) &&
+                !IsCoreBusy &&
+                !_isIntentionalStopOrRestart &&
+                ShouldSuspendTunForGameMode != IsGameModeTunSuspended)
+            {
+                var reason = ShouldSuspendTunForGameMode
+                    ? $"检测到游戏 {ActiveGameProcessName}，正在自动暂停 TUN 虚拟网卡（保留系统代理）"
+                    : "游戏已退出，正在自动恢复 TUN 虚拟网卡";
+                await ReconcileGameModeTunAsync(reason);
+            }
+        }).ConfigureAwait(false);
+    }
+
+    private async Task ReconcileGameModeTunAsync(string logReason)
+    {
+        bool targetSuspend = ShouldSuspendTunForGameMode;
+        if ((!IsCoreRunning && !_mihomo.IsRunning) || targetSuspend == IsGameModeTunSuspended)
+            return;
+        if (IsCoreBusy || _isIntentionalStopOrRestart)
+            return;
+
+        if (_isTestMode)
+        {
+            IsGameModeTunSuspended = targetSuspend;
+            OnCoreLogReceived($"[GAME MODE] {logReason}");
+            return;
+        }
+
+        IsCoreBusy = true;
+        _isIntentionalStopOrRestart = true;
+        try
+        {
+            OnCoreLogReceived($"[GAME MODE] {logReason}...");
+            var (ok, msg) = await _mihomo.ApplyAndStartOrReloadAsync(_ws, forceRestart: true, suspendTun: targetSuspend);
+            if (ok)
+            {
+                IsGameModeTunSuspended = targetSuspend;
+                if (SystemProxyEnabled)
+                    await WindowsSystemProxy.SetSystemProxyAsync(true, _ws.Settings.MixedPort, _ws.Settings.SystemProxyBypass);
+                await Task.Run(WindowsSystemProxy.FlushDnsCache);
+
+                if (targetSuspend)
+                {
+                    OnCoreLogReceived($"[GAME MODE] 已暂停 TUN 虚拟网卡，{ActiveGameProcessName} 将直连物理网卡，浏览器继续通过系统代理上网。");
+                    ShowToast($"游戏模式已开启 ({ActiveGameProcessName}) · 已自动暂停 TUN", "ok");
+                }
+                else
+                {
+                    OnCoreLogReceived($"[GAME MODE] 已自动恢复 TUN ({_ws.Settings.TunStack.ToUpperInvariant()}) 虚拟网卡。");
+                    ShowToast($"已退出游戏模式 · 自动恢复 TUN ({_ws.Settings.TunStack.ToUpperInvariant()})", "ok");
+                }
+            }
+            else
+            {
+                OnCoreLogReceived($"[GAME MODE] 切换 TUN 状态失败：{msg}");
+            }
+        }
+        finally
+        {
+            _isIntentionalStopOrRestart = false;
+            IsCoreBusy = false;
+        }
+    }
+
     [RelayCommand]
     public void AddCommonAccelerators()
     {
-        string[] presets =
-        [
-            "cs2.exe",
-            "VALORANT-Win64-Shipping.exe",
-            "DeltaForceClient-Win64-Shipping.exe",
-            "TslGame.exe",
-            "NarakaBladepoint.exe",
-            "uu.exe",
-            "uu_launcher.exe",
-            "leigod.exe",
-            "qiyou.exe",
-            "xunyou.exe"
-        ];
         var current = MihomoConfigCompiler.NormalizeBypassProcessList(
             (BypassProcessesText ?? string.Empty)
                 .Split([',', ';', '，', '；', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-        var merged = MihomoConfigCompiler.NormalizeBypassProcessList(current.Concat(presets));
+        var merged = MihomoConfigCompiler.NormalizeBypassProcessList(current.Concat(GameModeDetector.DefaultBypassPresetProcessNames));
         _ws.Settings.BypassProcessNames = merged;
         BypassProcessesText = string.Join(", ", merged);
-        CommitMutation($"已添加常见游戏与加速器进程直连白名单（共 {merged.Count} 项）", pushUndo: false);
+        CommitMutation($"已添加常见游戏、反作弊与加速器进程直连白名单（共 {merged.Count} 项，含 LOL / WeGame / ACE）", pushUndo: false);
     }
 
     [RelayCommand]
@@ -3961,13 +4454,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _isIntentionalStopOrRestart = true;
             try
             {
-                var (ok, msg) = await _mihomo.ApplyAndStartOrReloadAsync(_ws, forceRestart: true);
+                bool suspendTun = ShouldSuspendTunForGameMode;
+                var (ok, msg) = await _mihomo.ApplyAndStartOrReloadAsync(_ws, forceRestart: true, suspendTun: suspendTun);
                 if (ok)
                 {
+                    IsGameModeTunSuspended = suspendTun;
                     int actualPort = _ws.Settings.MixedPort;
                     MixedPort = actualPort;
                     if (SystemProxyEnabled)
-                        WindowsSystemProxy.SetSystemProxy(true, actualPort, _ws.Settings.SystemProxyBypass);
+                        await WindowsSystemProxy.SetSystemProxyAsync(true, actualPort, _ws.Settings.SystemProxyBypass);
                     TxButtonText = $"停止代理 · {actualPort}";
                     ShowToast(actualPort != port ? msg : $"本地混合端口已切换为 {actualPort}");
                 }
@@ -4031,8 +4526,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 try
                 {
                     if (SystemProxyEnabled || WindowsSystemProxy.IsSystemProxyPointingToLocalPort(_ws.Settings.MixedPort))
-                        WindowsSystemProxy.SetSystemProxy(false, _ws.Settings.MixedPort);
+                        await WindowsSystemProxy.SetSystemProxyAsync(false, _ws.Settings.MixedPort);
                     await _mihomo.StopAsync();
+                    IsGameModeTunSuspended = false;
                     if (hadTun)
                         await Task.Run(WindowsSystemProxy.FlushDnsCache);
                 }
@@ -4078,6 +4574,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _ws.Settings.LastTunStack = normalized;
         }
 
+        // Manual TUN toggle while Game Mode is active explicitly overrides auto-pause for this game session
+        if (IsGameModeActive)
+            _gameModeUserOverrodeTun = !string.IsNullOrEmpty(normalized);
+        IsGameModeTunSuspended = false;
+
         _ws.Settings.TunStack = normalized;
         TunStack = normalized;
         _repo.Save(_ws);
@@ -4089,7 +4590,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _isIntentionalStopOrRestart = true;
             try
             {
-                var (ok, msg) = await _mihomo.ApplyAndStartOrReloadAsync(_ws, forceRestart: true);
+                var (ok, msg) = await _mihomo.ApplyAndStartOrReloadAsync(_ws, forceRestart: true, suspendTun: false);
                 if (ok)
                 {
                     await Task.Run(WindowsSystemProxy.FlushDnsCache);
@@ -4145,8 +4646,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             try
             {
                 if (SystemProxyEnabled || WindowsSystemProxy.IsSystemProxyPointingToLocalPort(_ws.Settings.MixedPort))
-                    WindowsSystemProxy.SetSystemProxy(false, _ws.Settings.MixedPort);
+                    await WindowsSystemProxy.SetSystemProxyAsync(false, _ws.Settings.MixedPort);
                 await _mihomo.StopAsync();
+                IsGameModeTunSuspended = false;
                 if (hadTun)
                     await Task.Run(WindowsSystemProxy.FlushDnsCache);
             }
@@ -4314,19 +4816,35 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         $"若第一跳「{relayRisk.Hop1Name}」服务端开启了 TLS 嗅探覆盖（destOverride: tls 且未开 routeOnly），会劫持伪装 SNI「{relayRisk.CamouflageSni}」导致必现超时。" +
                         $"请在第一跳服务端勾选 Route Only（sing-box 关闭 sniff_override_destination），或在代理页点击「⇄ 反转」。");
                 }
+                // Upstream relay SNI hijack is a remote server config issue — never restart local TUN or drop other sessions for it
+                return;
             }
 
+            NetworkDiagnostics.TryExtractDialTimeoutProxy(line, out var timedOutProxy);
+
+            // While Game Mode is active, never kick DIRECT/game sessions or restart TUN on proxy dial timeouts
+            if (IsGameModeActive)
+                return;
+
             TimeoutRecoveryAction action;
+            List<string> affectedProxies;
             lock (_recoveryLock)
+            {
+                if (!string.IsNullOrWhiteSpace(timedOutProxy))
+                    _recentTimeoutProxies.Add(timedOutProxy);
                 action = _timeoutRecovery.RecordTimeout(DateTimeOffset.UtcNow);
+                affectedProxies = action != TimeoutRecoveryAction.None ? [.. _recentTimeoutProxies] : [];
+                if (action != TimeoutRecoveryAction.None)
+                    _recentTimeoutProxies.Clear();
+            }
 
             if (action == TimeoutRecoveryAction.SoftFlush)
             {
-                _ = PerformSoftNetworkRecoveryAsync("检测到连续连接超时");
+                _ = PerformSoftNetworkRecoveryAsync("检测到连续代理连接超时", affectedProxies);
             }
             else if (action == TimeoutRecoveryAction.HardRestart)
             {
-                _ = PerformFullNetworkRecoveryAsync("连续超时未缓解，自动重建内核与路由", forceRestart: true);
+                _ = PerformFullNetworkRecoveryAsync("连续代理超时未缓解，自动重建内核与路由", forceRestart: true);
             }
         }
     }
@@ -4389,7 +4907,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (!e.IsAvailable || Interlocked.CompareExchange(ref _disposed, 0, 0) != 0)
             return;
 
-        ScheduleSystemNetworkRecovery("网络连接重新恢复", forceRestartTun: true);
+        // During Game Mode, only recover if the physical NIC signature actually changed (avoid mid-game TUN resets)
+        ScheduleSystemNetworkRecovery("网络连接重新恢复", forceRestartTun: !IsGameModeActive);
     }
 
     private void OnNetworkEnvironmentChanged(object? sender, EventArgs e)
@@ -4454,19 +4973,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }, ct);
     }
 
-    private async Task PerformSoftNetworkRecoveryAsync(string reason)
+    private async Task PerformSoftNetworkRecoveryAsync(string reason, IReadOnlyCollection<string>? affectedProxyNames = null)
     {
         if (!IsCoreRunning || IsCoreBusy || _isIntentionalStopOrRestart)
             return;
 
         try
         {
-            OnCoreLogReceived($"[RECOVERY] {reason}，正在自动刷新 DNS/FakeIP 缓存并清理僵死连接...");
-            await _mihomo.FlushCachesAsync(_ws.Settings).ConfigureAwait(false);
-            await _mihomo.CloseAllConnectionsAsync(_ws.Settings).ConfigureAwait(false);
+            OnCoreLogReceived($"[RECOVERY] {reason}，正在刷新 DNS 缓存并仅清理异常代理连接（保留 DIRECT 直连与游戏会话）...");
+            await _mihomo.FlushDnsCacheOnlyAsync(_ws.Settings).ConfigureAwait(false);
+            int closed = affectedProxyNames is { Count: > 0 }
+                ? await _mihomo.CloseConnectionsByProxyNamesAsync(_ws.Settings, affectedProxyNames).ConfigureAwait(false)
+                : await _mihomo.CloseNonDirectConnectionsAsync(_ws.Settings).ConfigureAwait(false);
             if (!_isTestMode)
                 await Task.Run(WindowsSystemProxy.FlushDnsCache).ConfigureAwait(false);
-            OnCoreLogReceived("[RECOVERY] 缓存刷新与僵死连接清理完成。");
+            OnCoreLogReceived($"[RECOVERY] 轻量恢复完成（已清理 {closed} 条代理连接，未中断直连与 FakeIP 映射）。");
         }
         catch
         {
@@ -4490,18 +5011,26 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 OnCoreLogReceived($"[RECOVERY] {reason}，正在重置连接栈与路由...");
                 await _mihomo.FlushCachesAsync(_ws.Settings);
-                await _mihomo.CloseAllConnectionsAsync(_ws.Settings);
+                if (showUserToast)
+                    await _mihomo.CloseAllConnectionsAsync(_ws.Settings);
+                else
+                    await _mihomo.CloseNonDirectConnectionsAsync(_ws.Settings);
 
-                var (ok, msg) = await _mihomo.ApplyAndStartOrReloadAsync(_ws, forceRestart: forceRestart);
+                bool suspendTun = ShouldSuspendTunForGameMode;
+                var (ok, msg) = await _mihomo.ApplyAndStartOrReloadAsync(_ws, forceRestart: forceRestart, suspendTun: suspendTun);
                 if (ok)
                 {
+                    IsGameModeTunSuspended = suspendTun;
                     lock (_recoveryLock)
+                    {
                         _timeoutRecovery.Reset();
+                        _recentTimeoutProxies.Clear();
+                    }
 
                     if (!_isTestMode)
                     {
                         if (SystemProxyEnabled)
-                            WindowsSystemProxy.SetSystemProxy(true, _ws.Settings.MixedPort, _ws.Settings.SystemProxyBypass);
+                            await WindowsSystemProxy.SetSystemProxyAsync(true, _ws.Settings.MixedPort, _ws.Settings.SystemProxyBypass);
                         await Task.Run(WindowsSystemProxy.FlushDnsCache);
                         _lastPhysicalNetSig = NetworkDiagnostics.GetPhysicalNetworkSignature("AsyaWave");
                     }
@@ -4576,6 +5105,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (!running)
             {
                 IsTunRuntimeActive = false;
+                IsGameModeTunSuspended = false;
                 TunRuntimeWarning = string.Empty;
                 UpRateText = "↑ 0.0 KB/s";
                 DownRateText = "↓ 0.0 KB/s";
@@ -4860,6 +5390,38 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RuleFormKind = RuleKind.ProcessName;
         RuleFormValue = target.ProcessName;
         RuleFormLabel = target.ProcessName;
+    }
+
+    [RelayCommand]
+    public void ToggleConnectionProcessInGameMode(ConnectionItemViewModel? item)
+    {
+        var target = item ?? SelectedConnectionDetail;
+        if (target is null || !target.CanCreateProcessRule) return;
+        var normalized = GameModeDetector.NormalizeProcessNames([target.ProcessName]).FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(normalized)) return;
+
+        var current = GameModeDetector.NormalizeProcessNames(_ws.Settings.GameModeProcessNames ?? [.. GameModeDetector.DefaultGameProcessNames]);
+        bool added;
+        if (current.Any(p => string.Equals(p, normalized, StringComparison.OrdinalIgnoreCase)))
+        {
+            current.RemoveAll(p => string.Equals(p, normalized, StringComparison.OrdinalIgnoreCase));
+            added = false;
+        }
+        else
+        {
+            current.Add(normalized);
+            added = true;
+        }
+
+        _ws.Settings.GameModeProcessNames = current;
+        _repo.Save(_ws);
+        SyncGameModeProcessChips();
+        TriggerImmediateGameModeScan();
+        ShowToast(
+            added
+                ? $"已将 {normalized} 加入游戏模式（启动时将自动跳过 AsyaWave 虚拟网卡）"
+                : $"已将 {normalized} 移出游戏模式",
+            added ? "ok" : "info");
     }
 
     [RelayCommand]
@@ -5167,6 +5729,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             SystemProxyEnabled = _ws.Settings.SystemProxyEnabled;
             SystemProxyGuardEnabled = _ws.Settings.SystemProxyGuardEnabled;
             BypassProcessesText = string.Join(", ", MihomoConfigCompiler.NormalizeBypassProcessList(_ws.Settings.BypassProcessNames));
+            AutoGameModeEnabled = _ws.Settings.AutoGameModeEnabled;
+            GameModePauseTun = _ws.Settings.GameModePauseTun;
+            _ws.Settings.GameModeProcessNames ??= [.. GameModeDetector.DefaultGameProcessNames];
+            SyncGameModeProcessChips();
             CoreChannel = string.IsNullOrWhiteSpace(_ws.Settings.CoreChannel) ? "bundled" : _ws.Settings.CoreChannel;
             UpdateChannel = string.IsNullOrWhiteSpace(_ws.Settings.UpdateChannel) ? "release" : _ws.Settings.UpdateChannel;
             MixedPort = _ws.Settings.MixedPort;
@@ -5656,6 +6222,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try { _proxyGuardCts?.Cancel(); } catch { /* ignore */ }
         _proxyGuardCts?.Dispose();
         _proxyGuardCts = null;
+
+        try { _gameModeCts?.Cancel(); } catch { /* ignore */ }
+        _gameModeCts?.Dispose();
+        _gameModeCts = null;
 
         lock (_recoveryLock)
         {

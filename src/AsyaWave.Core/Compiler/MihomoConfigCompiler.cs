@@ -92,6 +92,27 @@ public static class MihomoConfigCompiler
         "+.pcdn.xmcdn.com"
     ];
 
+    private static readonly string[] GameAndAntiCheatDomains =
+    [
+        "+.qq.com",
+        "+.tencent.com",
+        "+.tencent-cloud.net",
+        "+.qcloud.com",
+        "+.qpic.cn",
+        "+.qlogo.cn",
+        "+.wegame.com",
+        "+.anticheatexpert.com",
+        "+.riotgames.com",
+        "+.riotcdn.net",
+        "+.pvp.net",
+        "+.leagueoflegends.com",
+        "+.lolesports.com",
+        "+.battlenet.com.cn",
+        "+.blizzard.cn",
+        "+.steamcontent.com",
+        "+.steamserver.net"
+    ];
+
     /// <summary>
     /// Checks whether adding memberId into targetGroupId would create a circular group reference.
     /// Mirrors ClashAndroid's shouldAcceptGroupDrop cycle guard.
@@ -303,7 +324,7 @@ public static class MihomoConfigCompiler
         return (info.RouteTitle, info.ChainBadge, info.Hops);
     }
 
-    public static CompiledMihomoOutput Compile(WorkspaceSnapshot snapshot)
+    public static CompiledMihomoOutput Compile(WorkspaceSnapshot snapshot, bool suspendTun = false)
     {
         var output = new CompiledMihomoOutput();
         var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "DIRECT", "REJECT", "REJECT-DROP", "PASS", "COMPATIBLE", "GLOBAL" };
@@ -607,7 +628,9 @@ public static class MihomoConfigCompiler
             compiledRules.Add($"MATCH,{fallback}");
         }
 
-        var tunStack = (snapshot.Settings.TunStack ?? string.Empty).Trim().ToLowerInvariant();
+        var tunStack = suspendTun
+            ? string.Empty
+            : (snapshot.Settings.TunStack ?? string.Empty).Trim().ToLowerInvariant();
         var tunEnabled = tunStack is "mixed" or "system" or "gvisor";
         if (tunEnabled)
         {
@@ -675,6 +698,7 @@ public static class MihomoConfigCompiler
             "+.cn"
         };
         fakeIpFilters.AddRange(DomesticLiveAndCdnDomains);
+        fakeIpFilters.AddRange(GameAndAntiCheatDomains);
 
         var seenServers = new HashSet<string>(fakeIpFilters, StringComparer.OrdinalIgnoreCase);
         var snifferSkipDstIps = new List<string>();
@@ -721,6 +745,7 @@ public static class MihomoConfigCompiler
             },
             ["skip-domain"] = new[] { "Mijia Cloud", "+.push.apple.com", "+.cn" }
                 .Concat(DomesticLiveAndCdnDomains)
+                .Concat(GameAndAntiCheatDomains)
                 .ToList()
         };
         if (snifferSkipDstIps.Count > 0)
@@ -769,7 +794,7 @@ public static class MihomoConfigCompiler
                 ["auto-route"] = true,
                 ["strict-route"] = snapshot.Settings.TunStrictRoute,
                 ["auto-detect-interface"] = true,
-                ["endpoint-independent-nat"] = false,
+                ["endpoint-independent-nat"] = true,
                 ["dns-hijack"] = new List<string> { "any:53", "tcp://any:53" }
             };
 
@@ -790,7 +815,7 @@ public static class MihomoConfigCompiler
             root["rule-providers"] = ruleProviders;
         root["rules"] = compiledRules;
 
-        AuditCompiledConfig(root, snapshot, output);
+        AuditCompiledConfig(root, snapshot, output, suspendTun);
 
         var header =
             "# ───────────────────────────────────────────────────────────\n" +
@@ -1029,9 +1054,12 @@ public static class MihomoConfigCompiler
     private static void AuditCompiledConfig(
         Dictionary<string, object?> root,
         WorkspaceSnapshot snapshot,
-        CompiledMihomoOutput output)
+        CompiledMihomoOutput output,
+        bool suspendTun = false)
     {
-        var tunStack = (snapshot.Settings.TunStack ?? string.Empty).Trim().ToLowerInvariant();
+        var tunStack = suspendTun
+            ? string.Empty
+            : (snapshot.Settings.TunStack ?? string.Empty).Trim().ToLowerInvariant();
         if (tunStack is "mixed" or "system" or "gvisor")
         {
             if (root.TryGetValue("tun", out var tunObj) && tunObj is Dictionary<string, object?> tunDict)
@@ -1135,7 +1163,11 @@ public static class MihomoConfigCompiler
             ["+.local"] = "system",
             ["+.msftconnecttest.com"] = new List<string> { "223.5.5.5", "119.29.29.29" },
             ["+.msftncsi.com"] = new List<string> { "223.5.5.5", "119.29.29.29" },
-            ["+.cn"] = new List<string> { "223.5.5.5", "119.29.29.29" }
+            ["+.cn"] = new List<string> { "223.5.5.5", "119.29.29.29" },
+            ["+.qq.com"] = new List<string> { "223.5.5.5", "119.29.29.29" },
+            ["+.tencent.com"] = new List<string> { "223.5.5.5", "119.29.29.29" },
+            ["+.anticheatexpert.com"] = new List<string> { "223.5.5.5", "119.29.29.29" },
+            ["+.wegame.com"] = new List<string> { "223.5.5.5", "119.29.29.29" }
         };
         return dns;
     }

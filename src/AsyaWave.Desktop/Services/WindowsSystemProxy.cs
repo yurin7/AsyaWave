@@ -13,6 +13,8 @@ public static partial class WindowsSystemProxy
 
     private const int InternetOptionSettingsChanged = 39;
     private const int InternetOptionRefresh = 37;
+    private static readonly object ProxyWriteLock = new();
+    private static int _notifyQueued;
 
     [LibraryImport("wininet.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -34,31 +36,83 @@ public static partial class WindowsSystemProxy
         }
     }
 
+    /// <summary>
+    /// Writes HKCU Internet Settings atomically and dispatches WinINet change broadcasts off the calling thread
+    /// so fullscreen games or hung top-level windows can never trigger AppHangXProcB1 on the UI thread.
+    /// </summary>
     public static bool SetSystemProxy(bool enable, int mixedPort, string? customBypass = null)
     {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(
-                @"Software\Microsoft\Windows\CurrentVersion\Internet Settings", writable: true);
-            if (key is null) return false;
-
-            key.SetValue("ProxyEnable", enable ? 1 : 0, RegistryValueKind.DWord);
-            if (enable)
+            lock (ProxyWriteLock)
             {
-                key.SetValue("ProxyServer", $"127.0.0.1:{mixedPort}", RegistryValueKind.String);
-                var bypass = string.IsNullOrWhiteSpace(customBypass)
-                    ? DefaultProxyOverride
-                    : customBypass.Trim();
-                key.SetValue("ProxyOverride", bypass, RegistryValueKind.String);
+                using var key = Registry.CurrentUser.OpenSubKey(
+                    @"Software\Microsoft\Windows\CurrentVersion\Internet Settings", writable: true);
+                if (key is null) return false;
+
+                key.SetValue("ProxyEnable", enable ? 1 : 0, RegistryValueKind.DWord);
+                if (enable)
+                {
+                    key.SetValue("ProxyServer", $"127.0.0.1:{mixedPort}", RegistryValueKind.String);
+                    var bypass = string.IsNullOrWhiteSpace(customBypass)
+                        ? DefaultProxyOverride
+                        : customBypass.Trim();
+                    key.SetValue("ProxyOverride", bypass, RegistryValueKind.String);
+                }
             }
 
-            InternetSetOptionW(0, InternetOptionSettingsChanged, 0, 0);
-            InternetSetOptionW(0, InternetOptionRefresh, 0, 0);
+            ScheduleInternetSettingsBroadcast();
             return true;
         }
         catch
         {
             return false;
+        }
+    }
+
+    public static Task<bool> SetSystemProxyAsync(bool enable, int mixedPort, string? customBypass = null) =>
+        Task.Run(() => SetSystemProxy(enable, mixedPort, customBypass));
+
+    private static void ScheduleInternetSettingsBroadcast()
+    {
+        if (Interlocked.Exchange(ref _notifyQueued, 1) != 0)
+            return;
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                // Coalesce burst updates and keep WinINet's synchronous WM_SETTINGCHANGE broadcast off the UI thread
+                Thread.Sleep(25);
+            }
+            catch { /* ignore */ }
+            finally
+            {
+                Interlocked.Exchange(ref _notifyQueued, 0);
+            }
+
+            try
+            {
+                InternetSetOptionW(0, InternetOptionSettingsChanged, 0, 0);
+                InternetSetOptionW(0, InternetOptionRefresh, 0, 0);
+            }
+            catch
+            {
+                // Best-effort WinINet refresh
+            }
+        });
+    }
+
+    public static string? GetCurrentUserSid()
+    {
+        try
+        {
+            using var id = WindowsIdentity.GetCurrent();
+            return id.User?.Value;
+        }
+        catch
+        {
+            return null;
         }
     }
 

@@ -8,7 +8,7 @@ public static class CoreServiceProtocol
     public const string ServiceDisplayName = "AsyaWave TUN Core Service";
     public const string ServiceDescription = "Manages the elevated Mihomo TUN core for AsyaWave without repeated UAC prompts.";
     public const string PipeName = "AsyaWave.CoreService.v1";
-    public const string ProtocolVersion = "1.2";
+    public const string ProtocolVersion = "1.3";
 }
 
 public sealed class CoreServiceRequest
@@ -24,6 +24,21 @@ public sealed class CoreServiceRequest
 
     [JsonPropertyName("ownerPid")]
     public int? OwnerPid { get; set; }
+
+    [JsonPropertyName("ownerUserSid")]
+    public string? OwnerUserSid { get; set; }
+
+    [JsonPropertyName("mixedPort")]
+    public int? MixedPort { get; set; }
+
+    [JsonPropertyName("apiHost")]
+    public string? ApiHost { get; set; }
+
+    [JsonPropertyName("apiPort")]
+    public int? ApiPort { get; set; }
+
+    [JsonPropertyName("apiSecret")]
+    public string? ApiSecret { get; set; }
 
     [JsonPropertyName("sinceSeq")]
     public long SinceSeq { get; set; }
@@ -125,4 +140,37 @@ public static class CoreServiceValidator
         error = string.Empty;
         return true;
     }
+
+    public static bool IsValidWindowsSid(string? sid)
+    {
+        if (string.IsNullOrWhiteSpace(sid))
+            return false;
+
+        var trimmed = sid.Trim();
+        if (!trimmed.StartsWith("S-1-", StringComparison.OrdinalIgnoreCase) || trimmed.Length > 128)
+            return false;
+
+        var parts = trimmed.Split('-');
+        if (parts.Length < 4 || parts.Length > 16)
+            return false;
+
+        for (int i = 1; i < parts.Length; i++)
+        {
+            if (parts[i].Length == 0 || !parts[i].All(char.IsAsciiDigit))
+                return false;
+        }
+        return true;
+    }
+
+    public static bool IsLoopbackHost(string? host)
+    {
+        if (string.IsNullOrWhiteSpace(host))
+            return false;
+        var clean = host.Trim().Trim('[', ']');
+        return clean.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
+               clean.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+               clean.Equals("::1", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool IsValidPort(int? port) => port is >= 1024 and <= 65535;
 }

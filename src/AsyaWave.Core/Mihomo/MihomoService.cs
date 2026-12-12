@@ -18,6 +18,7 @@ public sealed class MihomoService : IDisposable
 {
     private readonly string _runtimeDir;
     private readonly bool _allowCoreService;
+    private readonly string? _ownerUserSid;
     private readonly HttpClient _http;
     private readonly HttpClient _downloadHttp;
     private readonly HttpClient _apiHttp;
@@ -81,10 +82,11 @@ public sealed class MihomoService : IDisposable
     public string AlphaCoreBinaryPath => Path.Combine(_runtimeDir, "core", "mihomo-alpha.exe");
     public string UpdatesDirectory => Path.Combine(_runtimeDir, "updates");
 
-    public MihomoService(string runtimeDir, bool allowCoreService = true)
+    public MihomoService(string runtimeDir, bool allowCoreService = true, string? ownerUserSid = null)
     {
         _runtimeDir = runtimeDir;
         _allowCoreService = allowCoreService;
+        _ownerUserSid = ownerUserSid;
         Directory.CreateDirectory(_runtimeDir);
         Directory.CreateDirectory(RulesetDirectory);
         Directory.CreateDirectory(Path.Combine(_runtimeDir, "core"));
@@ -243,13 +245,17 @@ public sealed class MihomoService : IDisposable
         }
     }
 
-    public async Task<(bool Success, string Message)> ApplyAndStartOrReloadAsync(WorkspaceSnapshot snapshot, bool forceRestart = false, CancellationToken ct = default)
+    public async Task<(bool Success, string Message)> ApplyAndStartOrReloadAsync(
+        WorkspaceSnapshot snapshot,
+        bool forceRestart = false,
+        bool suspendTun = false,
+        CancellationToken ct = default)
     {
         await _applyLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             HydrateCachedRuleSetPaths(snapshot);
-            var compiled = MihomoConfigCompiler.Compile(snapshot);
+            var compiled = MihomoConfigCompiler.Compile(snapshot, suspendTun);
             if (compiled.HasErrors)
             {
                 var errMsg = string.Join("；", compiled.Diagnostics.Where(d => d.Severity == "Error").Select(d => d.Message));
@@ -258,20 +264,21 @@ public sealed class MihomoService : IDisposable
 
             await File.WriteAllTextAsync(RuntimeConfigPath, compiled.Yaml, new UTF8Encoding(false), ct).ConfigureAwait(false);
 
-            bool mustRestart = forceRestart || RequiresProcessRestart(snapshot.Settings, _activeSettings);
+            var effectiveSettings = SnapshotRuntimeSettings(snapshot.Settings, suspendTun);
+            bool mustRestart = forceRestart || RequiresProcessRestart(effectiveSettings, _activeSettings);
             if (IsRunning && !mustRestart)
             {
                 var reloaded = await HotReloadConfigAsync(snapshot.Settings, RuntimeConfigPath, ct).ConfigureAwait(false);
                 if (reloaded)
                 {
                     await ReplaySelectionsAsync(snapshot, compiled, ct).ConfigureAwait(false);
-                    _activeSettings = SnapshotRuntimeSettings(snapshot.Settings);
-                    var reloadCompeting = string.IsNullOrEmpty(snapshot.Settings.TunStack)
+                    _activeSettings = effectiveSettings;
+                    var reloadCompeting = string.IsNullOrEmpty(effectiveSettings.TunStack)
                         ? []
                         : NetworkDiagnostics.DetectCompetingTunAdapters("AsyaWave");
-                    await VerifyRuntimeTunStateAsync(snapshot.Settings, [], reloadCompeting, ct).ConfigureAwait(false);
+                    await VerifyRuntimeTunStateAsync(effectiveSettings, [], reloadCompeting, ct).ConfigureAwait(false);
                     LogReceived?.Invoke("[SIGNAL] 配置已热重载至 Mihomo 内核。");
-                    return (true, BuildStatusMessage(snapshot.Settings, false, snapshot.Settings.MixedPort, _usingCoreService));
+                    return (true, BuildStatusMessage(effectiveSettings, false, snapshot.Settings.MixedPort, _usingCoreService));
                 }
             }
 
@@ -348,13 +355,15 @@ public sealed class MihomoService : IDisposable
 
             if (mixedPortChanged || apiPortChanged)
             {
-                compiled = MihomoConfigCompiler.Compile(snapshot);
+                compiled = MihomoConfigCompiler.Compile(snapshot, suspendTun);
                 await File.WriteAllTextAsync(RuntimeConfigPath, compiled.Yaml, new UTF8Encoding(false), ct).ConfigureAwait(false);
                 PortsAutoAdjusted?.Invoke(snapshot.Settings.MixedPort, snapshot.Settings.ApiPort);
             }
 
+            effectiveSettings = SnapshotRuntimeSettings(snapshot.Settings, suspendTun);
+
             List<string> competingAdapters = [];
-            if (!string.IsNullOrEmpty(snapshot.Settings.TunStack))
+            if (!string.IsNullOrEmpty(effectiveSettings.TunStack))
             {
                 competingAdapters = NetworkDiagnostics.DetectCompetingTunAdapters("AsyaWave");
                 if (competingAdapters.Count > 0)
@@ -368,7 +377,15 @@ public sealed class MihomoService : IDisposable
 
             if (useService)
             {
-                var resp = await _serviceClient.StartCoreAsync(_runtimeDir, Environment.ProcessId, ct).ConfigureAwait(false);
+                var resp = await _serviceClient.StartCoreAsync(
+                    _runtimeDir,
+                    Environment.ProcessId,
+                    ct,
+                    ownerUserSid: _ownerUserSid,
+                    mixedPort: snapshot.Settings.MixedPort,
+                    apiHost: snapshot.Settings.ApiHost,
+                    apiPort: snapshot.Settings.ApiPort,
+                    apiSecret: snapshot.Settings.ApiSecret).ConfigureAwait(false);
                 if (resp is not { Ok: true })
                 {
                     var err = resp?.Message ?? "服务无响应";
@@ -379,7 +396,7 @@ public sealed class MihomoService : IDisposable
                 _usingCoreService = true;
                 _serviceCorePid = resp.Pid;
                 _lastServiceLogSeq = 0;
-                _activeSettings = SnapshotRuntimeSettings(snapshot.Settings);
+                _activeSettings = effectiveSettings;
 
                 bool ready = await WaitForControllerAndReplayAsync(snapshot, compiled, sessionId, ct).ConfigureAwait(false);
                 var logResp = await _serviceClient.FetchLogsAsync(0, ct).ConfigureAwait(false);
@@ -402,13 +419,13 @@ public sealed class MihomoService : IDisposable
                     return (false, $"内核启动异常：{reason}");
                 }
 
-                await VerifyRuntimeTunStateAsync(snapshot.Settings, startupLogs, competingAdapters, ct).ConfigureAwait(false);
+                await VerifyRuntimeTunStateAsync(effectiveSettings, startupLogs, competingAdapters, ct).ConfigureAwait(false);
 
                 RunningStateChanged?.Invoke(true);
-                StartTelemetryLoop(snapshot.Settings, sessionId);
+                StartTelemetryLoop(effectiveSettings, sessionId);
 
                 LogReceived?.Invoke($"[TX LOCK] 服务模式启动成功 (PID {resp.Pid} · Port {snapshot.Settings.MixedPort})");
-                return (true, BuildStatusMessage(snapshot.Settings, mixedPortChanged, originalMixedPort, viaService: true));
+                return (true, BuildStatusMessage(effectiveSettings, mixedPortChanged, originalMixedPort, viaService: true));
             }
 
             var psi = new ProcessStartInfo
@@ -462,7 +479,7 @@ public sealed class MihomoService : IDisposable
             proc.BeginOutputReadLine();
             proc.BeginErrorReadLine();
             _coreProcess = proc;
-            _activeSettings = SnapshotRuntimeSettings(snapshot.Settings);
+            _activeSettings = effectiveSettings;
 
             await Task.Delay(320, ct).ConfigureAwait(false);
             if (proc.HasExited)
@@ -484,13 +501,13 @@ public sealed class MihomoService : IDisposable
             lock (startupLogs)
                 snapshotStartupLogs = startupLogs.ToList();
 
-            await VerifyRuntimeTunStateAsync(snapshot.Settings, snapshotStartupLogs, competingAdapters, ct).ConfigureAwait(false);
+            await VerifyRuntimeTunStateAsync(effectiveSettings, snapshotStartupLogs, competingAdapters, ct).ConfigureAwait(false);
 
             RunningStateChanged?.Invoke(true);
-            StartTelemetryLoop(snapshot.Settings, sessionId);
+            StartTelemetryLoop(effectiveSettings, sessionId);
 
             LogReceived?.Invoke($"[TX LOCK] Mihomo 启动成功 (PID {proc.Id} · Port {snapshot.Settings.MixedPort})");
-            return (true, BuildStatusMessage(snapshot.Settings, mixedPortChanged, originalMixedPort, viaService: false));
+            return (true, BuildStatusMessage(effectiveSettings, mixedPortChanged, originalMixedPort, viaService: false));
         }
         finally
         {
@@ -641,6 +658,67 @@ public sealed class MihomoService : IDisposable
             }
         }
         return anyOk;
+    }
+
+    public async Task<bool> FlushDnsCacheOnlyAsync(AppSettings settings, CancellationToken ct = default)
+    {
+        if (!IsRunning) return false;
+        try
+        {
+            using var quickCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            quickCts.CancelAfter(2500);
+            var url = $"http://{settings.ApiHost}:{settings.ApiPort}/cache/dns/flush";
+            using var req = new HttpRequestMessage(HttpMethod.Post, url);
+            ApplyAuthHeader(req, settings);
+            using var resp = await _apiHttp.SendAsync(req, quickCts.Token).ConfigureAwait(false);
+            return resp.IsSuccessStatusCode;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public async Task<int> CloseNonDirectConnectionsAsync(AppSettings settings, CancellationToken ct = default)
+    {
+        if (!IsRunning) return 0;
+        List<string> proxyConnIds = [];
+
+        try
+        {
+            using var quickCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            quickCts.CancelAfter(2500);
+            var url = $"http://{settings.ApiHost}:{settings.ApiPort}/connections";
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            ApplyAuthHeader(req, settings);
+            using var resp = await _apiHttp.SendAsync(req, quickCts.Token).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) return 0;
+
+            var json = await resp.Content.ReadAsStringAsync(quickCts.Token).ConfigureAwait(false);
+            var snapshot = ConnectionFilterEngine.ParseSnapshotJson(json);
+            foreach (var conn in snapshot.Connections)
+            {
+                bool isDirect = conn.Chains.Count == 0 ||
+                                conn.Chains.Any(ch =>
+                                    ch.Equals("DIRECT", StringComparison.OrdinalIgnoreCase) ||
+                                    ch.Equals("REJECT", StringComparison.OrdinalIgnoreCase) ||
+                                    ch.Equals("REJECT-DROP", StringComparison.OrdinalIgnoreCase));
+                if (!isDirect)
+                    proxyConnIds.Add(conn.Id);
+            }
+        }
+        catch
+        {
+            return 0;
+        }
+
+        int closed = 0;
+        foreach (var id in proxyConnIds)
+        {
+            if (await CloseConnectionAsync(settings, id, ct).ConfigureAwait(false))
+                closed++;
+        }
+        return closed;
     }
 
     public async Task<int> CloseConnectionsByProxyNamesAsync(
@@ -1174,7 +1252,7 @@ public sealed class MihomoService : IDisposable
         return baseMsg;
     }
 
-    private static AppSettings SnapshotRuntimeSettings(AppSettings source) => new()
+    private static AppSettings SnapshotRuntimeSettings(AppSettings source, bool suspendTun = false) => new()
     {
         ApiHost = source.ApiHost,
         ApiPort = source.ApiPort,
@@ -1182,7 +1260,7 @@ public sealed class MihomoService : IDisposable
         MixedPort = source.MixedPort,
         AllowLan = source.AllowLan,
         Ipv6 = source.Ipv6,
-        TunStack = source.TunStack,
+        TunStack = suspendTun ? string.Empty : source.TunStack,
         TunStrictRoute = source.TunStrictRoute,
         CoreChannel = source.CoreChannel,
         MihomoBinaryPath = source.MihomoBinaryPath,

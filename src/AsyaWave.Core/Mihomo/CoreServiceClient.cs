@@ -57,13 +57,26 @@ public sealed class CoreServiceClient
         return resp is { Ok: true };
     }
 
-    public Task<CoreServiceResponse?> StartCoreAsync(string runtimeDir, int ownerPid, CancellationToken ct = default) =>
+    public Task<CoreServiceResponse?> StartCoreAsync(
+        string runtimeDir,
+        int ownerPid,
+        CancellationToken ct = default,
+        string? ownerUserSid = null,
+        int? mixedPort = null,
+        string? apiHost = null,
+        int? apiPort = null,
+        string? apiSecret = null) =>
         SendAsync(new CoreServiceRequest
         {
             Action = "start",
             RuntimeDir = runtimeDir,
             ConfigFile = "runtime.yaml",
-            OwnerPid = ownerPid
+            OwnerPid = ownerPid,
+            OwnerUserSid = ownerUserSid,
+            MixedPort = mixedPort,
+            ApiHost = apiHost,
+            ApiPort = apiPort,
+            ApiSecret = apiSecret
         }, 6000, ct);
 
     public Task<CoreServiceResponse?> StopCoreAsync(CancellationToken ct = default) =>

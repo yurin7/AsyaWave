@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using AsyaWave.Core.Mihomo;
 using AsyaWave.Core.Models;
 using AsyaWave.Core.Parsers;
 using AsyaWave.Core.Presets;
@@ -163,6 +164,20 @@ public sealed class WorkspaceRepository
                 rs.Url = fastlyMetaPrefix + rs.Url[rawMetaPrefix.Length..];
             }
         }
+
+        // Initialize default game-mode watch list once for upgraded workspaces where the property did not exist
+        snapshot.Settings.GameModeProcessNames ??= [.. GameModeDetector.DefaultGameProcessNames];
+
+        // Earlier 1.1.11 builds watched FateTrigger.exe without the actual UE5 game binary S1Game-Win64-Shipping.exe
+        if (snapshot.Settings.GameModeProcessNames.Any(p =>
+                string.Equals(p, "FateTrigger.exe", StringComparison.OrdinalIgnoreCase)) &&
+            !snapshot.Settings.GameModeProcessNames.Any(p =>
+                string.Equals(p, "S1Game-Win64-Shipping.exe", StringComparison.OrdinalIgnoreCase)))
+        {
+            int idx = snapshot.Settings.GameModeProcessNames.FindIndex(p =>
+                string.Equals(p, "FateTrigger.exe", StringComparison.OrdinalIgnoreCase));
+            snapshot.Settings.GameModeProcessNames.Insert(idx, "S1Game-Win64-Shipping.exe");
+        }
     }
 
     private static object? UnwrapJsonElement(object? val)
@@ -297,7 +312,8 @@ public sealed class WorkspaceRepository
             Rules = rules,
             Settings = new AppSettings
             {
-                DefaultGroupId = gDefault.Id
+                DefaultGroupId = gDefault.Id,
+                GameModeProcessNames = [.. GameModeDetector.DefaultGameProcessNames]
             }
         };
     }

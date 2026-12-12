@@ -101,6 +101,8 @@ public partial class MainWindow : Window
         PointerCaptureLost += OnWindowPointerCaptureLost;
         KeyDown += OnWindowKeyDown;
         DataContextChanged += OnDataContextChanged;
+        Activated += (_, _) => UpdateGlobeRenderState();
+        Deactivated += (_, _) => UpdateGlobeRenderState();
     }
 
     private void OnDataContextChanged(object? sender, EventArgs e)
@@ -169,7 +171,18 @@ public partial class MainWindow : Window
             case nameof(MainViewModel.IsConnectionDetailOpen): SyncModalOpenClass(ModalConnectionDetailBackdrop, Vm.IsConnectionDetailOpen); break;
             case nameof(MainViewModel.IsUwpModalOpen): SyncModalOpenClass(ModalUwpBackdrop, Vm.IsUwpModalOpen); break;
             case nameof(MainViewModel.IsProcessPickerModalOpen): SyncModalOpenClass(ModalProcessPickerBackdrop, Vm.IsProcessPickerModalOpen); break;
+            case nameof(MainViewModel.IsGameModeModalOpen): SyncModalOpenClass(ModalGameModeBackdrop, Vm.IsGameModeModalOpen); break;
+            case nameof(MainViewModel.IsGameModeActive): UpdateGlobeRenderState(); break;
         }
+    }
+
+    private void UpdateGlobeRenderState()
+    {
+        bool shouldAnimate = IsVisible &&
+                             IsActive &&
+                             WindowState != WindowState.Minimized &&
+                             Vm is { ActiveTabIndex: 0, IsGameModeActive: false };
+        ArcticGlobe.SetViewActive(shouldAnimate);
     }
 
     public void AllowRealClose() => _allowRealClose = true;
@@ -187,8 +200,7 @@ public partial class MainWindow : Window
         if (WindowState == WindowState.Minimized)
             WindowState = WindowState.Normal;
         Activate();
-        if (Vm is not null)
-            ArcticGlobe.SetViewActive(Vm.ActiveTabIndex == 0);
+        UpdateGlobeRenderState();
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)
@@ -244,12 +256,7 @@ public partial class MainWindow : Window
     {
         base.OnPropertyChanged(change);
         if (change.Property == WindowStateProperty)
-        {
-            if (WindowState == WindowState.Minimized)
-                ArcticGlobe.SetViewActive(false);
-            else if (IsVisible && Vm is not null)
-                ArcticGlobe.SetViewActive(Vm.ActiveTabIndex == 0);
-        }
+            UpdateGlobeRenderState();
     }
 
     protected override void OnOpened(EventArgs e)
@@ -258,7 +265,7 @@ public partial class MainWindow : Window
         if (Vm is not null)
         {
             SyncDockSlider(Vm.ActiveTabIndex);
-            ArcticGlobe.SetViewActive(Vm.ActiveTabIndex == 0);
+            UpdateGlobeRenderState();
             SyncViewEnteredClass(Vm.ActiveTabIndex);
             Vm.SyncGlobeNow();
         }
@@ -268,7 +275,7 @@ public partial class MainWindow : Window
     {
         CancelActiveDrag();
         SyncDockSlider(idx);
-        ArcticGlobe.SetViewActive(idx == 0);
+        UpdateGlobeRenderState();
 
         if (_lastAnimatedTab != idx)
         {
@@ -385,6 +392,15 @@ public partial class MainWindow : Window
     private void OnRouteTraceKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter && Vm is not null) { Vm.RunRouteTrace(); e.Handled = true; }
+    }
+
+    private void OnGameModeManualProcessKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && Vm is not null)
+        {
+            Vm.AddGameModeManualProcess();
+            e.Handled = true;
+        }
     }
 
     private async void OnMixedPortKeyDown(object? sender, KeyEventArgs e)

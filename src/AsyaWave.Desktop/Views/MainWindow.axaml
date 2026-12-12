@@ -52,6 +52,10 @@
                     IsEnabled="{Binding !IsCoreBusy}"
                     Command="{Binding ToggleTunCommand}"
                     ToolTip.Tip="快速开启或关闭 TUN 虚拟网卡全局接管（高亮表示虚拟网卡当前真实生效中）" />
+            <Button Content="{Binding GameModeHomePillText}" Classes="filter-chip" Padding="8,3"
+                    Classes.active="{Binding IsGameModeActive}"
+                    Command="{Binding OpenGameModeModalCommand}"
+                    ToolTip.Tip="游戏模式入口：名单内的游戏启动时自动暂停 TUN 虚拟网卡，跳过 AsyaWave 接管，正常走其它游戏加速器或物理网卡直连" />
             <Button Content="{Binding HomeConnectionsBadge}" Classes="filter-chip" Padding="8,3"
                     Command="{Binding SwitchTabCommand}" CommandParameter="3"
                     ToolTip.Tip="查看实时连接与进程流量" />
@@ -1182,8 +1186,8 @@
               <StackPanel Spacing="8">
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="3">
-                    <TextBlock Text="游戏加速器共存 · 进程直连白名单" FontSize="14.5" Foreground="{StaticResource BoneBrush}" />
-                    <TextBlock Text="命中进程在所有规则之前强制 DIRECT 直连，避免与 UU / 雷神 / 奇游 / 迅游等加速器抢占游戏流量（支持逗号分隔 .exe）" FontSize="12" Foreground="{StaticResource AshBrush}" TextWrapping="Wrap" />
+                    <TextBlock Text="进程直连白名单（仅 TUN 开启时生效）" FontSize="14.5" Foreground="{StaticResource BoneBrush}" />
+                    <TextBlock Text="在 TUN 未暂停时，强制命中进程走 DIRECT 直连而不走代理节点；若玩网游丢包或配合 UU / 雷神 / 奇游加速器，建议优先加入下方「游戏模式」直接暂停 TUN 虚拟网卡" FontSize="12" Foreground="{StaticResource AshBrush}" TextWrapping="Wrap" />
                   </StackPanel>
                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <Button Content="扫描进程" Classes="sharp-btn" Padding="10,5" Command="{Binding OpenProcessPickerModalCommand}" ToolTip.Tip="从当前正在运行的进程中勾选" />
@@ -1192,8 +1196,55 @@
                   </StackPanel>
                 </Grid>
                 <TextBox Classes="sharp-input" FontFamily="{StaticResource MonoFont}"
-                         Watermark="例如：cs2.exe, VALORANT-Win64-Shipping.exe, DeltaForceClient-Win64-Shipping.exe"
+                         Watermark="例如：League of Legends.exe, S1Game-Win64-Shipping.exe, SGuard64.exe, cs2.exe"
                          Text="{Binding BypassProcessesText}" />
+              </StackPanel>
+            </Border>
+
+            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,14">
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="3">
+                    <TextBlock Text="游戏模式 · 跳过 AsyaWave 虚拟网卡接管 (Auto Game Mode)" FontSize="14.5" Foreground="{StaticResource BoneBrush}" />
+                    <TextBlock Text="{Binding GameModeStatusText}" FontSize="12"
+                               Foreground="{StaticResource TealBrush}"
+                               IsVisible="{Binding IsGameModeActive}"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding GameModeStatusText}" FontSize="12"
+                               Foreground="{StaticResource AshBrush}"
+                               IsVisible="{Binding !IsGameModeActive}"
+                               TextWrapping="Wrap" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Content="管理游戏名单" Classes="sharp-accent" Padding="10,5"
+                            Command="{Binding OpenGameModeModalCommand}"
+                            ToolTip.Tip="打开游戏模式面板：查看说明、扫描并勾选跳过 AsyaWave 接管的游戏进程" />
+                    <Button Content="退出游戏模式" Classes="sharp-btn" Padding="10,5"
+                            IsVisible="{Binding IsGameModeActive}"
+                            IsEnabled="{Binding !IsCoreBusy}"
+                            Command="{Binding ExitGameModeManuallyCommand}"
+                            ToolTip.Tip="手动退出当前游戏模式并恢复 TUN（在本次游戏关闭前不再自动切入）" />
+                    <ToggleButton Classes="mech-switch" IsChecked="{Binding AutoGameModeEnabled}" />
+                  </StackPanel>
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding AutoGameModeEnabled}">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="检测到名单内游戏时自动暂停 TUN 虚拟网卡（保留系统代理）" FontSize="13" Foreground="{StaticResource BoneBrush}" />
+                    <TextBlock Text="名单内游戏将彻底跳过 AsyaWave 虚拟网卡接管，正常走其它游戏加速器（UU / 雷神 / 奇游等）或物理网卡直连，避免 UDP 丢包与腾讯 ACE 反作弊冲突；浏览器仍走系统代理，关闭游戏 15 秒后自动恢复 TUN" FontSize="11.5" Foreground="{StaticResource AshBrush}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleButton Grid.Column="1" Classes="mech-switch" IsChecked="{Binding GameModePauseTun}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding AutoGameModeEnabled}">
+                  <TextBox Classes="sharp-input" FontFamily="{StaticResource MonoFont}"
+                           Watermark="例如：S1Game-Win64-Shipping.exe, FateTrigger.exe, LeagueClient.exe, cs2.exe"
+                           Text="{Binding GameModeProcessesText}" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="8,0,0,0" VerticalAlignment="Center">
+                    <Button Content="恢复默认" Classes="sharp-btn" Padding="10,5" Command="{Binding ResetDefaultGameModeProcessesCommand}" ToolTip.Tip="恢复内置常见网游检测列表" />
+                    <Button Content="应用" Classes="sharp-accent" Padding="10,5" Command="{Binding ApplyGameModeProcessesCommand}" />
+                  </StackPanel>
+                </Grid>
               </StackPanel>
             </Border>
 
@@ -1298,7 +1349,7 @@
               <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Spacing="3">
                   <TextBlock Text="TUN 严格路由 (strict-route)" FontSize="14.5" Foreground="{StaticResource BoneBrush}" />
-                  <TextBlock Text="防止 Windows 多网卡 DNS 泄露，有助于接管忽略系统代理的应用（如 Antigravity / CLI 工具；若导致虚拟机无网再关闭）" FontSize="12" Foreground="{StaticResource AshBrush}" />
+                  <TextBlock Text="防止多网卡 DNS 泄露，有助于接管忽略系统代理的应用；但可能与 LOL / 腾讯 ACE 反作弊或虚拟机冲突，建议搭配上方「游戏模式自动检测」或保持关闭" FontSize="12" Foreground="{StaticResource AshBrush}" TextWrapping="Wrap" />
                 </StackPanel>
                 <ToggleButton Grid.Column="1" Classes="mech-switch" IsChecked="{Binding TunStrictRoute}" />
               </Grid>
@@ -2205,6 +2256,11 @@
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <Button Content="复制目标" Classes="sharp-btn" Click="OnCopyConnectionTargetClicked" />
+              <Button Content="{Binding SelectedConnectionGameModeButtonText}" Classes="sharp-btn"
+                      IsVisible="{Binding SelectedConnectionDetail.CanCreateProcessRule, FallbackValue=False}"
+                      Command="{Binding ToggleConnectionProcessInGameModeCommand}"
+                      CommandParameter="{Binding SelectedConnectionDetail}"
+                      ToolTip.Tip="加入游戏模式后，该游戏启动时会自动暂停 TUN，跳过 AsyaWave 虚拟网卡接管，正常走其它加速器或直连" />
               <Button Content="按进程建规则" Classes="sharp-btn"
                       IsVisible="{Binding SelectedConnectionDetail.CanCreateProcessRule, FallbackValue=False}"
                       Command="{Binding CreateRuleFromConnectionProcessCommand}"
@@ -2314,6 +2370,156 @@
 
           <Button Content="完成" Classes="sharp-accent" HorizontalAlignment="Right" Command="{Binding CloseAllModalsCommand}" />
         </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- MODAL 13: GAME MODE MANAGER -->
+    <Border Name="ModalGameModeBackdrop" Classes="modal-backdrop" IsVisible="False" ZIndex="85" PointerPressed="OnModalBackdropPressed">
+      <Border Name="ModalGameModeCard" Classes="modal-card" Width="660" MaxHeight="700" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="24"
+              PointerPressed="OnModalCardPressed">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <!-- Header -->
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+            <StackPanel Spacing="2">
+              <TextBlock Text="游戏模式 · 跳过 AsyaWave 虚拟网卡接管" FontSize="15.5" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
+              <TextBlock Text="{Binding GameModeWatchedCountText}" Classes="mono" FontSize="11.5" Foreground="{StaticResource AshBrush}" />
+            </StackPanel>
+            <Button Grid.Column="1" Content="ESC" Classes="ghost-btn" Command="{Binding CloseAllModalsCommand}" />
+          </Grid>
+
+          <!-- Scrollable Content -->
+          <ScrollViewer Grid.Row="1">
+            <StackPanel Spacing="14">
+              <!-- Plain-language Mechanism Explanation -->
+              <Border Background="#141922" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" CornerRadius="2" Padding="14,11">
+                <Grid ColumnDefinitions="3,*">
+                  <Border Grid.Column="0" Background="{StaticResource TealBrush}" Margin="0,0,12,0" />
+                  <StackPanel Grid.Column="1" Spacing="4">
+                    <TextBlock Text="名单内的游戏如何走网络？" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TealBrush}" />
+                    <TextBlock FontSize="12" Foreground="{StaticResource BoneBrush}" TextWrapping="Wrap" LineHeight="19"
+                               Text="只要检测到下方名单中的游戏启动，AsyaWave 会自动暂停 TUN 虚拟网卡（保留系统代理，浏览器等照常代理）。名单内的游戏将彻底跳过 AsyaWave 虚拟网卡接管，正常走你开启的其它游戏加速器（如 UU / 雷神 / 奇游）或本地物理网卡直连，避免 UDP 丢包与反作弊冲突；关闭游戏 15 秒后自动恢复 TUN。" />
+                  </StackPanel>
+                </Grid>
+              </Border>
+
+              <!-- Current Status + Switches -->
+              <Border Background="#141922" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="2" Padding="14,12">
+                <StackPanel Spacing="10">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="自动检测名单内游戏" FontSize="13.5" Foreground="{StaticResource BoneBrush}" />
+                      <TextBlock Text="{Binding GameModeStatusText}" FontSize="11.5" Foreground="{StaticResource TealBrush}"
+                                 IsVisible="{Binding IsGameModeActive}" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding GameModeStatusText}" FontSize="11.5" Foreground="{StaticResource AshBrush}"
+                                 IsVisible="{Binding !IsGameModeActive}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="10,0,0,0">
+                      <Button Content="退出本次" Classes="sharp-btn" Padding="10,4"
+                              IsVisible="{Binding IsGameModeActive}"
+                              IsEnabled="{Binding !IsCoreBusy}"
+                              Command="{Binding ExitGameModeManuallyCommand}"
+                              ToolTip.Tip="临时退出本次游戏模式并恢复 TUN（在当前游戏完全关闭前不再自动切入）" />
+                      <ToggleButton Classes="mech-switch" IsChecked="{Binding AutoGameModeEnabled}" />
+                    </StackPanel>
+                  </Grid>
+
+                  <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding AutoGameModeEnabled}">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="启动游戏时自动暂停 TUN 虚拟网卡（推荐开启）" FontSize="13" Foreground="{StaticResource BoneBrush}" />
+                      <TextBlock Text="关闭 TUN 后游戏直出物理网卡 / 其它游戏加速器；若关闭此开关，仅暂停后台 3D 渲染与超时重建" FontSize="11.5" Foreground="{StaticResource DimBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleButton Grid.Column="1" Classes="mech-switch" IsChecked="{Binding GameModePauseTun}" Margin="10,0,0,0" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+
+              <!-- Active Watchlist Chips -->
+              <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="已加入游戏模式名单（点击 × 可移出）" FontSize="12.5" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Content="恢复默认名单" Classes="sharp-btn" Padding="10,4"
+                          Command="{Binding ResetDefaultGameModeProcessesCommand}" />
+                </Grid>
+
+                <Border Background="#141922" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="2" Padding="10,8">
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="当前名单为空，可在下方手动输入或从运行进程一键勾选" FontSize="11.5" Foreground="{StaticResource DimBrush}"
+                               IsVisible="{Binding !GameModeProcessChips.Count}" />
+                    <ItemsControl ItemsSource="{Binding GameModeProcessChips}" IsVisible="{Binding GameModeProcessChips.Count}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <WrapPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                          <Border Background="#1C2330" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" CornerRadius="2"
+                                  Margin="0,0,6,6" Padding="8,3,4,3">
+                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                              <TextBlock Text="{Binding}" Classes="mono" FontSize="11.5" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
+                              <Button Content="×" Classes="ghost-btn ghost-danger" Padding="4,0" FontSize="12"
+                                      Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RemoveGameModeProcessCommand}"
+                                      CommandParameter="{Binding}"
+                                      ToolTip.Tip="从游戏模式名单中移出" />
+                            </StackPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Border>
+
+                <!-- Manual Process Input -->
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBox Classes="sharp-input" FontFamily="{StaticResource MonoFont}"
+                           Watermark="手动添加游戏进程名（支持逗号分隔，如 S1Game-Win64-Shipping.exe）"
+                           Text="{Binding GameModeManualProcessInput}"
+                           KeyDown="OnGameModeManualProcessKeyDown" />
+                  <Button Grid.Column="1" Content="+ 添加" Classes="sharp-accent" Margin="8,0,0,0" Padding="12,5"
+                          Command="{Binding AddGameModeManualProcessCommand}" />
+                </Grid>
+              </StackPanel>
+
+              <!-- Running Process Picker -->
+              <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="从当前运行 / 近期连接进程一键勾选" FontSize="12.5" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Content="刷新进程" Classes="sharp-btn" Padding="10,4"
+                          Command="{Binding RefreshGameModeRunningProcessesCommand}" />
+                </Grid>
+
+                <TextBox Classes="sharp-input" Watermark="搜索进程名（如 S1Game、FateTrigger、League、cs2...）"
+                         Text="{Binding GameModeProcessSearchQuery}" />
+
+                <Border Background="#141922" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="2" Padding="4">
+                  <ScrollViewer MaxHeight="168">
+                    <ItemsControl ItemsSource="{Binding GameModeRunningProcesses}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:RunningProcessItemViewModel">
+                          <Button Classes="ghost-btn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="10,6"
+                                  Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ToggleGameModeRunningProcessCommand}"
+                                  CommandParameter="{Binding}">
+                            <Grid ColumnDefinitions="*,Auto">
+                              <TextBlock Text="{Binding ProcessName}" Classes="mono" FontSize="12" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
+                              <TextBlock Grid.Column="1" Text="✓ 已跳过接管" FontSize="11.5" Foreground="{StaticResource TealBrush}" IsVisible="{Binding IsBypassed}" VerticalAlignment="Center" />
+                              <TextBlock Grid.Column="1" Text="+ 加入游戏模式" FontSize="11.5" Foreground="{StaticResource DimBrush}" IsVisible="{Binding !IsBypassed}" VerticalAlignment="Center" />
+                            </Grid>
+                          </Button>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                </Border>
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- Footer -->
+          <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,14,0,0">
+            <TextBlock Text="提示：也可在「04 连接」中点开任意游戏连接，一键「+ 加入游戏模式」" FontSize="11.5" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="完成" Classes="sharp-accent" Padding="18,6" Command="{Binding CloseAllModalsCommand}" />
+          </Grid>
+        </Grid>
       </Border>
     </Border>
   </Grid>

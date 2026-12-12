@@ -25,6 +25,7 @@ public partial class App : Application
     private bool _isSyncingTray;
     private bool _isShuttingDown;
     private long _lastSpeedTooltipTickMs;
+    private string _lastTrayToolTip = string.Empty;
 
     public override void Initialize()
     {
@@ -233,8 +234,12 @@ public partial class App : Application
     {
         if (e.PropertyName is nameof(MainViewModel.UpRateText) or nameof(MainViewModel.DownRateText))
         {
+            // Avoid spamming Shell_NotifyIconW IPC while a fullscreen game is active
+            if (_mainViewModel?.IsGameModeActive == true)
+                return;
+
             long now = Environment.TickCount64;
-            if (now - _lastSpeedTooltipTickMs >= 900)
+            if (now - _lastSpeedTooltipTickMs >= 2500)
             {
                 _lastSpeedTooltipTickMs = now;
                 Dispatcher.UIThread.Post(UpdateTrayToolTipOnly);
@@ -248,6 +253,9 @@ public partial class App : Application
             or nameof(MainViewModel.TunStack)
             or nameof(MainViewModel.IsTunEnabled)
             or nameof(MainViewModel.IsTunRuntimeActive)
+            or nameof(MainViewModel.IsGameModeActive)
+            or nameof(MainViewModel.IsGameModeTunSuspended)
+            or nameof(MainViewModel.ActiveGameProcessName)
             or nameof(MainViewModel.ActiveMode)
             or nameof(MainViewModel.MixedPort))
         {
@@ -261,16 +269,41 @@ public partial class App : Application
         bool isTunRuntimeActive,
         int mixedPort,
         string? upRateText,
-        string? downRateText)
+        string? downRateText) =>
+        BuildTrayToolTip(
+            isCoreRunning,
+            isTunEnabled,
+            isTunRuntimeActive,
+            mixedPort,
+            upRateText,
+            downRateText,
+            isGameModeActive: false,
+            isGameModeTunSuspended: false);
+
+    public static string BuildTrayToolTip(
+        bool isCoreRunning,
+        bool isTunEnabled,
+        bool isTunRuntimeActive,
+        int mixedPort,
+        string? upRateText,
+        string? downRateText,
+        bool isGameModeActive,
+        bool isGameModeTunSuspended)
     {
         if (!isCoreRunning)
-            return "AsyaWave · 待机";
+            return isGameModeActive ? "AsyaWave · 待机 (游戏模式)" : "AsyaWave · 待机";
 
-        string header = isTunRuntimeActive
-            ? $"AsyaWave · 运行中 (TUN 已激活 · :{mixedPort})"
-            : (isTunEnabled
-                ? $"AsyaWave · 运行中 (TUN 未生效 · :{mixedPort})"
-                : $"AsyaWave · 运行中 (:{mixedPort})");
+        string header = isGameModeTunSuspended
+            ? $"AsyaWave · 游戏模式 (TUN 已暂停 · :{mixedPort})"
+            : isTunRuntimeActive
+                ? (isGameModeActive
+                    ? $"AsyaWave · 游戏模式 (TUN · :{mixedPort})"
+                    : $"AsyaWave · 运行中 (TUN 已激活 · :{mixedPort})")
+                : (isTunEnabled
+                    ? $"AsyaWave · 运行中 (TUN 未生效 · :{mixedPort})"
+                    : (isGameModeActive
+                        ? $"AsyaWave · 游戏模式 (:{mixedPort})"
+                        : $"AsyaWave · 运行中 (:{mixedPort})"));
 
         string up = string.IsNullOrWhiteSpace(upRateText) ? "↑ 0.0 KB/s" : upRateText.Trim();
         string down = string.IsNullOrWhiteSpace(downRateText) ? "↓ 0.0 KB/s" : downRateText.Trim();
@@ -278,16 +311,26 @@ public partial class App : Application
         return tip.Length <= 127 ? tip : tip[..127];
     }
 
+    private void SetTrayToolTipIfChanged(string tip)
+    {
+        if (_trayIcon is null || string.Equals(_lastTrayToolTip, tip, StringComparison.Ordinal))
+            return;
+        _lastTrayToolTip = tip;
+        _trayIcon.ToolTipText = tip;
+    }
+
     private void UpdateTrayToolTipOnly()
     {
         if (_mainViewModel is null || _trayIcon is null) return;
-        _trayIcon.ToolTipText = BuildTrayToolTip(
+        SetTrayToolTipIfChanged(BuildTrayToolTip(
             _mainViewModel.IsCoreRunning,
             _mainViewModel.IsTunEnabled,
             _mainViewModel.IsTunRuntimeActive,
             _mainViewModel.MixedPort,
             _mainViewModel.UpRateText,
-            _mainViewModel.DownRateText);
+            _mainViewModel.DownRateText,
+            _mainViewModel.IsGameModeActive,
+            _mainViewModel.IsGameModeTunSuspended));
     }
 
     private void SyncTrayState()
@@ -310,11 +353,13 @@ public partial class App : Application
             if (_tunMenuItem is not null)
             {
                 _tunMenuItem.IsChecked = _mainViewModel.IsCoreRunning
-                    ? _mainViewModel.IsTunRuntimeActive
+                    ? (_mainViewModel.IsTunRuntimeActive && !_mainViewModel.IsGameModeTunSuspended)
                     : _mainViewModel.IsTunEnabled;
-                _tunMenuItem.Header = _mainViewModel.IsCoreRunning && _mainViewModel.IsTunEnabled
-                    ? (_mainViewModel.IsTunRuntimeActive ? "TUN 虚拟网卡接管 (已激活)" : "TUN 虚拟网卡接管 (未生效)")
-                    : "TUN 虚拟网卡接管";
+                _tunMenuItem.Header = _mainViewModel.IsGameModeTunSuspended
+                    ? "TUN 虚拟网卡接管 (游戏模式已暂停)"
+                    : (_mainViewModel.IsCoreRunning && _mainViewModel.IsTunEnabled
+                        ? (_mainViewModel.IsTunRuntimeActive ? "TUN 虚拟网卡接管 (已激活)" : "TUN 虚拟网卡接管 (未生效)")
+                        : "TUN 虚拟网卡接管");
             }
 
             var mode = (_mainViewModel.ActiveMode ?? "rule").ToLowerInvariant();
@@ -322,13 +367,15 @@ public partial class App : Application
             if (_modeGlobalMenuItem is not null) _modeGlobalMenuItem.IsChecked = mode == "global";
             if (_modeDirectMenuItem is not null) _modeDirectMenuItem.IsChecked = mode == "direct";
 
-            _trayIcon.ToolTipText = BuildTrayToolTip(
+            SetTrayToolTipIfChanged(BuildTrayToolTip(
                 _mainViewModel.IsCoreRunning,
                 _mainViewModel.IsTunEnabled,
                 _mainViewModel.IsTunRuntimeActive,
                 _mainViewModel.MixedPort,
                 _mainViewModel.UpRateText,
-                _mainViewModel.DownRateText);
+                _mainViewModel.DownRateText,
+                _mainViewModel.IsGameModeActive,
+                _mainViewModel.IsGameModeTunSuspended));
         }
         finally
         {

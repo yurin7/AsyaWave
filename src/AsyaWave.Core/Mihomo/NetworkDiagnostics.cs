@@ -317,13 +317,52 @@ public static class NetworkDiagnostics
         return string.Join("|", entries);
     }
 
+    public static bool TryExtractDialTimeoutProxy(string? line, out string proxyName)
+    {
+        proxyName = string.Empty;
+        if (string.IsNullOrWhiteSpace(line)) return false;
+
+        int idx = line.IndexOf("dial ", StringComparison.OrdinalIgnoreCase);
+        if (idx < 0) return false;
+
+        bool isTimeout =
+            line.Contains("context deadline exceeded", StringComparison.OrdinalIgnoreCase) ||
+            line.Contains("i/o timeout", StringComparison.OrdinalIgnoreCase) ||
+            line.Contains("connectex: A connection attempt failed", StringComparison.OrdinalIgnoreCase);
+        if (!isTimeout) return false;
+
+        var afterDial = line[(idx + 5)..].TrimStart();
+        if (afterDial.Length == 0) return false;
+
+        int end = 0;
+        while (end < afterDial.Length && !char.IsWhiteSpace(afterDial[end]) && afterDial[end] != '(')
+            end++;
+
+        if (end <= 0) return false;
+        proxyName = afterDial[..end].Trim();
+        return proxyName.Length > 0;
+    }
+
     public static bool IsDialTimeoutLogLine(string? line)
     {
         if (string.IsNullOrWhiteSpace(line)) return false;
-        if (!line.Contains("dial ", StringComparison.OrdinalIgnoreCase)) return false;
-        return line.Contains("context deadline exceeded", StringComparison.OrdinalIgnoreCase) ||
-               line.Contains("i/o timeout", StringComparison.OrdinalIgnoreCase) ||
-               line.Contains("connectex: A connection attempt failed", StringComparison.OrdinalIgnoreCase);
+
+        // UDP probe / game / STUN timeouts are expected and must never trigger proxy connection resets
+        if (line.Contains("[UDP]", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (!TryExtractDialTimeoutProxy(line, out var proxyName))
+            return false;
+
+        // DIRECT / REJECT timeouts indicate an unreachable target host or ISP endpoint, not a stalled proxy tunnel
+        if (proxyName.Equals("DIRECT", StringComparison.OrdinalIgnoreCase) ||
+            proxyName.Equals("REJECT", StringComparison.OrdinalIgnoreCase) ||
+            proxyName.Equals("REJECT-DROP", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return true;
     }
 }
 

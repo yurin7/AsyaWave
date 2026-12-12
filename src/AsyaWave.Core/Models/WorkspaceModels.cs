@@ -272,6 +272,9 @@ public sealed class AppSettings
     public string SystemProxyBypass { get; set; } = string.Empty;
     public List<string> BypassProcessNames { get; set; } = [];
     public List<string> TunExcludeInterfaces { get; set; } = [];
+    public bool AutoGameModeEnabled { get; set; } = true;
+    public bool GameModePauseTun { get; set; } = true;
+    public List<string>? GameModeProcessNames { get; set; }
     public string CoreChannel { get; set; } = "bundled"; // bundled | stable | alpha | custom
     public string UpdateChannel { get; set; } = "release"; // release | preview
     public string TunStack { get; set; } = ""; // "" (disabled) | "mixed" | "system" | "gvisor"
