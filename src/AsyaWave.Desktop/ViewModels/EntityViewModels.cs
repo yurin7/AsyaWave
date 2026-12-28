@@ -41,7 +41,7 @@ public sealed partial class NodeItemViewModel : ObservableObject
             var ms => IsApprox ? $"≈{ms}" : $"{ms}"
         };
 
-    public string LatencyUnit => !IsTesting && LatencyMs is > 0 ? "MS" : "";
+    public string LatencyUnit => !IsTesting && LatencyMs is > 0 ? "ms" : "";
     public string LatencyColorHex => IsTesting
         ? "#7EB5C9"
         : LatencyMs switch
@@ -165,8 +165,8 @@ public sealed partial class GroupItemViewModel : ObservableObject
     public string AccentHex => Model.AccentHex;
 
     public string SubtitleText => IsRelay
-        ? $"链式代理 · {RelayHops.Count} 阶"
-        : $"{TypeDisplayName} · {Members.Count} 成员";
+        ? $"{RelayHops.Count} 阶"
+        : $"{Members.Count} 成员";
 
     [ObservableProperty] private string _currentExitLabel = string.Empty;
     public bool HasCurrentExit => !string.IsNullOrEmpty(CurrentExitLabel);
@@ -182,9 +182,9 @@ public sealed partial class GroupItemViewModel : ObservableObject
     [ObservableProperty] private bool _isTesting;
 
     public bool HasDropFeedback => !string.IsNullOrEmpty(DropFeedbackText);
-    public string RulesHeaderText => $"本组规则  {Rules.Count:D2}";
+    public string RulesHeaderText => $"本组规则 ({Rules.Count})";
     public string RulesChevron => RulesExpanded ? "▾" : "▸";
-    public string TestButtonText => IsTesting ? "测速中" : "测本组";
+    public string TestButtonText => IsTesting ? "测速中" : "测速";
 
     public IRelayCommand AddMemberCommand { get; }
     public IRelayCommand<string> RemoveMemberCommand { get; }
@@ -237,9 +237,9 @@ public sealed partial class SystemPolicyCardViewModel : ObservableObject
     [ObservableProperty] private bool _isTesting;
 
     public bool HasDropFeedback => !string.IsNullOrEmpty(DropFeedbackText);
-    public string RulesHeaderText => $"本组规则  {Rules.Count:D2}";
+    public string RulesHeaderText => $"本组规则 ({Rules.Count})";
     public string RulesChevron => RulesExpanded ? "▾" : "▸";
-    public string TestButtonText => IsTesting ? "测速中" : "测本组";
+    public string TestButtonText => IsTesting ? "测速中" : "测速";
     public IRelayCommand ToggleRulesCommand { get; }
 
     public SystemPolicyCardViewModel(MainViewModel parent, string targetId, string subtitle, string accentHex, bool rulesExpanded)
@@ -292,6 +292,7 @@ public sealed partial class RuleRowViewModel : ObservableObject
     public string? RuleSetId => IsOnlineRuleSet ? Model.Value : null;
     public string CacheStatusText { get; init; } = string.Empty;
     public bool HasCacheStatus => !string.IsNullOrEmpty(CacheStatusText);
+    public bool IsCacheWarning => CacheStatusText.Contains("失败") || CacheStatusText.Contains("过期") || CacheStatusText.Contains("未缓存");
     public bool NoResolve => Model.NoResolve;
 
     [ObservableProperty] private bool _isDragSource;
@@ -313,8 +314,8 @@ public sealed partial class SelectablePickerItem : ObservableObject
     public bool IsPendingRemoval => AlreadyAdded && !IsSelected;
     public string StatusTag =>
         IsPendingRemoval ? "待移除" :
-        IsActiveAlreadyAdded ? "✓ 已添加" :
-        IsNewlySelected ? "+ 待添加" :
+        IsActiveAlreadyAdded ? "已添加" :
+        IsNewlySelected ? "待添加" :
         Badge;
 
     [ObservableProperty] private bool _isSelected;

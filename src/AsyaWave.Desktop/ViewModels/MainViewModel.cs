@@ -67,6 +67,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public event Action<IReadOnlyList<ProxyNode>, IReadOnlyList<ProxyNode>>? GlobeTopologyChanged;
     public event Action<bool, bool>? CoreRunningVisualChanged;
+    public event Action<double, double>? TrafficSampleReceived;
     public event Action<int>? ActiveTabChanged;
     public event Action? ExplicitExitRequested;
     public event Action? BeforeElevationRelaunch;
@@ -127,7 +128,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (string.IsNullOrWhiteSpace(raw))
         {
             var v = typeof(MainViewModel).Assembly.GetName().Version;
-            return v is not null ? $"ASYAWAVE v{v.Major}.{v.Minor}.{v.Build}" : "ASYAWAVE";
+            return v is not null ? $"AsyaWave v{v.Major}.{v.Minor}.{v.Build}" : "AsyaWave";
         }
 
         var plusIdx = raw.IndexOf('+');
@@ -136,21 +137,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var verPart = raw[..plusIdx];
             var shaPart = raw[(plusIdx + 1)..];
             var shortSha = shaPart.Length > 7 ? shaPart[..7] : shaPart;
-            return $"ASYAWAVE v{verPart.TrimStart('v')} ({shortSha})";
+            return $"AsyaWave v{verPart.TrimStart('v')} ({shortSha})";
         }
 
-        return $"ASYAWAVE v{raw.TrimStart('v')}";
+        return $"AsyaWave v{raw.TrimStart('v')}";
     }
 
     [ObservableProperty] private bool _isCoreRunning;
-    [ObservableProperty] private string _mihomoVersionText = "CHECKING";
-    [ObservableProperty] private string _coreStatusBadge = "内核就绪";
+    [ObservableProperty] private string _mihomoVersionText = "检测中";
+    [ObservableProperty] private string _coreStatusBadge = "待机";
     [ObservableProperty] private string _activeMode = "rule";
     [ObservableProperty] private string _homeRouteTitle = "规则分流";
     [ObservableProperty] private string _homeChainBadge = string.Empty;
     [ObservableProperty] private bool _hasHomeChainBadge;
     [ObservableProperty] private string _homeLatencyBig = "—";
-    [ObservableProperty] private string _homeLatencyUnit = "MS";
+    [ObservableProperty] private string _homeLatencyUnit = "ms";
     [ObservableProperty] private string _homeLatencyColorHex = "#D6DDE8";
     [ObservableProperty] private bool _isHomeLatencyTesting;
     [ObservableProperty] private string _homeSummaryLine = "3 策略组 · 8 规则 · 5 节点";
@@ -160,18 +161,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _globalExitLabel = "跟随默认 (DIRECT)";
     [ObservableProperty] private bool _isGlobalMode;
 
+    public bool IsCoreMissing => string.Equals(MihomoVersionText, "未找到内核", StringComparison.Ordinal);
+    public bool IsCoreIdle => !IsCoreRunning && !IsCoreMissing;
+
     // ──────────────────────────────────────────────────────────────────
     // View 1: ProxyBoard (Left Node Pool + Right Strategy Groups + Relay Blueprints)
     // ──────────────────────────────────────────────────────────────────
     [ObservableProperty] private string _nodeSearchText = string.Empty;
     [ObservableProperty] private string _selectedProtocolFilter = "ALL";
     [ObservableProperty] private bool _isTestingDelays;
-    [ObservableProperty] private string _testProgressText = "测全部";
+    [ObservableProperty] private string _testProgressText = "全部测速";
     [ObservableProperty] private int _totalNodeCount;
     [ObservableProperty] private int _totalGroupCount;
     [ObservableProperty] private bool _canUndo;
     [ObservableProperty] private bool _canRedo;
-    [ObservableProperty] private string _validationBannerText = "✓ 配置校验通过";
+    [ObservableProperty] private string _validationBannerText = "配置校验通过";
     [ObservableProperty] private bool _validationHasIssues;
 
     public ObservableCollection<NodeItemViewModel> FilteredNodes { get; } = [];
@@ -229,7 +233,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public string ActiveConnectionsTabText => $"活跃 {ActiveConnectionCount}";
     public string ClosedConnectionsTabText => $"已关闭 {ClosedConnectionCount}";
     public string CloseConnectionsButtonText => ShowClosedConnections ? "清空记录" : "关闭全部";
-    public string PauseConnectionsLabel => IsConnectionsPaused ? "▶ 继续" : "⏸ 暂停";
+    public string PauseConnectionsLabel => IsConnectionsPaused ? "继续" : "暂停";
     public bool HasConnectionRegexError => !string.IsNullOrEmpty(ConnectionRegexError);
     public bool HasConnectionsTruncatedNote => !string.IsNullOrEmpty(ConnectionsTruncatedNote);
     public bool HasActiveConnectionFilters =>
@@ -241,7 +245,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ConnectionFilterExactMatch ||
         ConnectionFilterUseRegex;
     public string ConnectionsEmptyTitle =>
-        HasActiveConnectionFilters ? "当前筛选条件下暂无连接" : "空空如也";
+        HasActiveConnectionFilters ? "当前筛选条件下暂无连接" : "暂无连接";
     public string ConnectionsEmptySubtitle =>
         HasActiveConnectionFilters
             ? (ShowClosedConnections
@@ -250,10 +254,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             : "启动代理后将在此实时显示各软件的网络连接；可点击进程、规则或输入 IP/网址筛选";
     public string ConnectionSortLabel => SelectedConnectionSort switch
     {
-        "download" => "↓ 下载量",
-        "upload" => "↑ 上传量",
-        "speed" => "⚡ 速率",
-        _ => "⏱ 最新"
+        "download" => "按下载量",
+        "upload" => "按上传量",
+        "speed" => "按速率",
+        _ => "按时间"
     };
 
     public ObservableCollection<ConnectionItemViewModel> FilteredConnections { get; } = [];
@@ -325,16 +329,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         get
         {
             if (!AutoGameModeEnabled)
-                return "已关闭：不会自动检测游戏进程，保持当前 TUN 接管状态";
+                return "已关闭，保持当前 TUN 接管状态";
             if (IsGameModeActive)
             {
                 return IsGameModeTunSuspended
-                    ? $"已激活 ({ActiveGameProcessName})：已暂停 TUN 虚拟网卡，游戏跳过 AsyaWave 接管（正常走其它游戏加速器或物理网卡直连），浏览器仍走系统代理，退出游戏 15 秒后自动恢复 TUN"
-                    : $"已激活 ({ActiveGameProcessName})：已暂停后台 3D 渲染并抑制超时重建（当前未开启自动暂停 TUN，建议打开开关让游戏彻底跳过虚拟网卡）";
+                    ? $"生效中 ({ActiveGameProcessName}) · 已暂停 TUN，游戏直连或走加速器，退出 15 秒后恢复"
+                    : $"生效中 ({ActiveGameProcessName}) · 已暂停后台渲染并抑制超时重建";
             }
             return GameModePauseTun
-                ? $"待机监控中（已配置 {GameModeProcessChips.Count} 个游戏）：名单内游戏启动后自动暂停 TUN，跳过 AsyaWave 接管，正常走其它游戏加速器或直连"
-                : $"待机监控中（已配置 {GameModeProcessChips.Count} 个游戏）：检测到游戏时暂停后台渲染并抑制超时重建（当前不自动暂停 TUN）";
+                ? $"待机监测中 · 已配置 {GameModeProcessChips.Count} 个游戏，启动时自动暂停 TUN"
+                : $"待机监测中 · 已配置 {GameModeProcessChips.Count} 个游戏（当前不暂停 TUN）";
         }
     }
     public bool IsSelectedConnectionInGameMode
@@ -350,7 +354,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
     public string SelectedConnectionGameModeButtonText =>
-        IsSelectedConnectionInGameMode ? "✓ 已在游戏模式" : "+ 加入游戏模式";
+        IsSelectedConnectionInGameMode ? "移出游戏模式" : "加入游戏模式";
     public string HomeTunPillText
     {
         get
@@ -367,21 +371,29 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             if (!IsCoreRunning)
                 return IsTunEnabled
-                    ? $"待机：启动代理后将启用 {TunStack.ToUpperInvariant()} 虚拟网卡"
-                    : "当前为仅端口代理模式（不会创建虚拟网卡）";
+                    ? $"待机 · 启动代理后将启用 {FormatTunStackLabel(TunStack)} 虚拟网卡"
+                    : "仅端口代理模式，不创建虚拟网卡";
             if (!IsTunEnabled)
-                return "当前正在运行：仅端口代理模式";
+                return "运行中 · 仅端口代理模式";
             if (IsGameModeTunSuspended)
-                return $"游戏模式已激活 ({ActiveGameProcessName})：已临时暂停 TUN（保留系统代理），退出游戏后自动恢复 {TunStack.ToUpperInvariant()}";
+                return $"游戏模式暂停中 ({ActiveGameProcessName}) · 退出后恢复 {FormatTunStackLabel(TunStack)}";
             if (IsTunRuntimeActive)
                 return HasTunRuntimeWarning
-                    ? $"✓ TUN 已激活 ({TunStack.ToUpperInvariant()}) · ⚠ {TunRuntimeWarning}"
-                    : $"✓ TUN 虚拟网卡已真实接管 (AsyaWave · {TunStack.ToUpperInvariant()})";
+                    ? $"TUN 已激活 ({FormatTunStackLabel(TunStack)}) · {TunRuntimeWarning}"
+                    : $"TUN 虚拟网卡已接管 ({FormatTunStackLabel(TunStack)})";
             return HasTunRuntimeWarning
-                ? $"⚠ TUN 未生效：{TunRuntimeWarning}"
-                : "⚠ TUN 未能生效，当前仅端口代理可用";
+                ? $"TUN 未生效 · {TunRuntimeWarning}"
+                : "TUN 未能生效，当前仅端口代理可用";
         }
     }
+    private static string FormatTunStackLabel(string? stack) =>
+        stack?.ToLowerInvariant() switch
+        {
+            "mixed" => "Mixed",
+            "system" => "System",
+            "gvisor" => "gVisor",
+            _ => stack ?? string.Empty
+        };
     public string HomeConnectionsBadge => $"连接 {ActiveConnectionCount}";
     public string DownloadCoreButtonText => IsDownloadingCore
         ? "下载中..."
@@ -397,11 +409,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool CanInstallPersistentService => IsAdminElevated && !IsServiceInstalled;
     public string TunAuthBadgeText => IsServiceInstalled
         ? (IsServiceOutdated
-            ? "✓ 后台服务已授权（发现服务新版，建议点击「更新服务」）"
-            : "✓ 后台服务已授权（后续打开免提权，可直接启用 TUN）")
+            ? "后台服务已授权 · 发现服务新版，建议更新"
+            : "后台服务已授权 · 后续开启 TUN 免提权")
         : (IsAdminElevated
-            ? "✓ 当前以管理员权限运行（可一键安装为持久服务，以后免 UAC）"
-            : "首次开启 TUN 将自动弹出一次授权，授权后以后无需再手动提权");
+            ? "当前为管理员权限 · 可安装持久服务免 UAC"
+            : "首次开启 TUN 将请求一次授权，之后免提权");
 
     partial void OnTunStackChanged(string value)
     {
@@ -439,6 +451,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsHomeTunPillActive));
         OnPropertyChanged(nameof(HomeTunPillText));
         OnPropertyChanged(nameof(TunLiveStatusText));
+        OnPropertyChanged(nameof(IsCoreIdle));
+    }
+
+    partial void OnMihomoVersionTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsCoreMissing));
+        OnPropertyChanged(nameof(IsCoreIdle));
     }
 
     partial void OnIsGameModeActiveChanged(bool value)
@@ -819,7 +838,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             IsServiceInstalled = svcOk;
             IsServiceOutdated = svcOutdated;
             MihomoVersionText = ver == "MISSING" ? "未找到内核" : ver;
-            CoreStatusBadge = ver == "MISSING" ? "未找到内核" : (IsCoreRunning ? "运行中" : "内核就绪");
+            CoreStatusBadge = ver == "MISSING" ? "未找到内核" : (IsCoreRunning ? "运行中" : "待机");
             return _ws.Settings.AutoStartProxy &&
                    !IsCoreRunning &&
                    (string.IsNullOrEmpty(_ws.Settings.TunStack) || CanUseTunWithoutPrompt);
@@ -1141,7 +1160,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     IsTunRuntimeActive = false;
                     IsGameModeTunSuspended = false;
                     TxButtonText = "启动代理";
-                    CoreStatusBadge = "内核就绪";
+                    CoreStatusBadge = "待机";
                     if (!_isTestMode && WindowsSystemProxy.IsSystemProxyPointingToLocalPort(_ws.Settings.MixedPort))
                         await WindowsSystemProxy.SetSystemProxyAsync(false, _ws.Settings.MixedPort);
                 }
@@ -1766,7 +1785,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 if (gvm is not null)
                 {
                     gvm.CurrentExitLabel = sniRisk is not null
-                        ? $"⚠ 疑似「{sniRisk.Hop1Name}」服务端开启 TLS SNI 覆盖，劫持了「{sniRisk.Hop2Name}」伪装域名 {sniRisk.CamouflageSni}（可点「⇄ 反转」或在第一跳开 Route Only）"
+                        ? $"疑似「{sniRisk.Hop1Name}」服务端开启 TLS SNI 覆盖，劫持了「{sniRisk.Hop2Name}」伪装域名 {sniRisk.CamouflageSni}（可点「反转」或在第一跳开 Route Only）"
                         : FormatRelayChainLatencyLabel(chainMs);
                 }
             });
@@ -1780,12 +1799,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 OnCoreLogReceived(
                     $"[DIAG] 链式组「{grp.Name}」单节点均正常但全链路超时：第一跳「{sniRisk.Hop1Name}」服务端疑似开启了 TLS Sniffing 目标覆盖（destOverride: tls 且未启用 routeOnly），" +
                     $"导致第二跳「{sniRisk.Hop2Name}」({sniRisk.Hop2Endpoint}) 的 REALITY 伪装 SNI「{sniRisk.CamouflageSni}」被劫持覆盖了真实落地 IP。" +
-                    $"解决：① 在第一跳服务端（Xray/3x-ui）入站 Sniffing 勾选 Route Only（或 sing-box 关闭 sniff_override_destination）；② 或点击「⇄ 反转」将无劫持节点放第一跳。");
-                ShowToast($"⚠ 疑似第一跳「{sniRisk.Hop1Name}」SNI 劫持导致链式超时（可点「⇄ 反转」或查看系统日志）", "warn");
+                    $"解决：① 在第一跳服务端（Xray/3x-ui）入站 Sniffing 勾选 Route Only（或 sing-box 关闭 sniff_override_destination）；② 或点击「反转」将无劫持节点放第一跳。");
+                ShowToast($"疑似第一跳「{sniRisk.Hop1Name}」SNI 劫持导致链式超时（可点「反转」或查看系统日志）", "warn");
             }
             else
             {
-                ShowToast($"⚠ 链式全链路超时：{grp.Name}（单节点正常但中转→落地超时，可点「重置链路」）", "warn");
+                ShowToast($"链式全链路超时：{grp.Name}（单节点正常但中转到落地超时，可点「重置链路」）", "warn");
             }
         }
     }
@@ -1877,7 +1896,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private static string FormatRelayChainLatencyLabel(int chainMs) =>
         chainMs > 0
             ? $"全链路 {chainMs}ms"
-            : "⚠ 全链路超时（可点「重置链路」或检查中转→落地）";
+            : "全链路超时（可点「重置链路」或检查中转到落地）";
 
     private void ScheduleAutoTestNodes(IEnumerable<string> nodeIds)
     {
@@ -2067,7 +2086,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 IsTestingDelays = stillTesting;
                 if (!stillTesting)
-                    TestProgressText = "测全部";
+                    TestProgressText = "全部测速";
                 SyncTestingStatesToUi();
                 RebuildHomeTelemetry();
             });
@@ -4599,9 +4618,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     else if (!_mihomo.ActualTunActive)
                         ShowToast($"TUN ({normalized.ToUpperInvariant()}) 未成功接管：{_mihomo.LastTunWarning}");
                     else if (!string.IsNullOrEmpty(_mihomo.LastTunWarning))
-                        ShowToast($"TUN ({normalized.ToUpperInvariant()}) 已激活 · ⚠ {_mihomo.LastTunWarning}");
+                        ShowToast($"TUN ({FormatTunStackLabel(normalized)}) 已激活 · {_mihomo.LastTunWarning}");
                     else
-                        ShowToast($"TUN ({normalized.ToUpperInvariant()}) 已重启生效并刷新 DNS 缓存");
+                        ShowToast($"TUN ({FormatTunStackLabel(normalized)}) 已重启生效并刷新 DNS 缓存");
                 }
                 else
                 {
@@ -4768,6 +4787,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             UpRateText = $"↑ {FormatRate(sample.UpBytesPerSec)}";
             DownRateText = $"↓ {FormatRate(sample.DownBytesPerSec)}";
+            TrafficSampleReceived?.Invoke(sample.UpBytesPerSec, sample.DownBytesPerSec);
         });
     }
 
@@ -4814,7 +4834,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     OnCoreLogReceived(
                         $"[DIAG] 检测到链式组「{relayRisk.GroupName}」落地「{relayRisk.Hop2Name}」({relayRisk.Hop2Endpoint}) 握手超时。" +
                         $"若第一跳「{relayRisk.Hop1Name}」服务端开启了 TLS 嗅探覆盖（destOverride: tls 且未开 routeOnly），会劫持伪装 SNI「{relayRisk.CamouflageSni}」导致必现超时。" +
-                        $"请在第一跳服务端勾选 Route Only（sing-box 关闭 sniff_override_destination），或在代理页点击「⇄ 反转」。");
+                        $"请在第一跳服务端勾选 Route Only（sing-box 关闭 sniff_override_destination），或在代理页点击「反转」。");
                 }
                 // Upstream relay SNI hijack is a remote server config issue — never restart local TUN or drop other sessions for it
                 return;
@@ -5101,7 +5121,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             IsCoreRunning = running;
             TxButtonText = running ? $"停止代理 · {_ws.Settings.MixedPort}" : "启动代理";
-            CoreStatusBadge = running ? $"运行中 · PID {_mihomo.ProcessId}" : "内核就绪";
+            CoreStatusBadge = running ? $"运行中 · PID {_mihomo.ProcessId}" : "待机";
             if (!running)
             {
                 IsTunRuntimeActive = false;
@@ -5109,6 +5129,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 TunRuntimeWarning = string.Empty;
                 UpRateText = "↑ 0.0 KB/s";
                 DownRateText = "↓ 0.0 KB/s";
+                TrafficSampleReceived?.Invoke(0, 0);
                 ArchiveAllActiveConnectionsOnStop();
 
                 if (!intentionalStop && !_isTestMode)
@@ -5764,10 +5785,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             int warns = _lastCompiled.Diagnostics.Count(d => d.Severity == "Warning");
             ValidationHasIssues = errs > 0 || warns > 0;
             ValidationBannerText = errs > 0
-                ? $"✕ {errs} 错误 · {warns} 警告"
+                ? $"{errs} 项错误 · {warns} 项警告"
                 : warns > 0
-                    ? $"▲ {warns} 条提示 · {_lastCompiled.Diagnostics.First(d => d.Severity == "Warning").Message}"
-                    : "✓ 配置校验通过 · 零冲突";
+                    ? $"{warns} 条提示 · {_lastCompiled.Diagnostics.First(d => d.Severity == "Warning").Message}"
+                    : "配置校验通过";
         }
 
         TotalNodeCount = _ws.Nodes.Count;
@@ -5831,7 +5852,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         else if (primaryNode is { LatencyMs: > 0 })
         {
             HomeLatencyBig = primaryNode.LatencyIsApprox ? $"≈{primaryNode.LatencyMs}" : primaryNode.LatencyMs.Value.ToString();
-            HomeLatencyUnit = "MS";
+            HomeLatencyUnit = "ms";
             HomeLatencyColorHex = "#EAEFF7";
             IsHomeLatencyTesting = false;
         }
@@ -6125,7 +6146,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 }
                 else if (r.Kind == RuleKind.Match)
                 {
-                    detail = "所有未命中上述规则的兜底流量";
+                    detail = string.Empty;
                 }
 
                 dest.Add(new RuleRowViewModel

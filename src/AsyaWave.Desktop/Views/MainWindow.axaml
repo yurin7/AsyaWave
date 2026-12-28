@@ -5,7 +5,7 @@
         xmlns:conv="using:AsyaWave.Desktop.Converters"
         x:Class="AsyaWave.Desktop.Views.MainWindow"
         x:DataType="vm:MainViewModel"
-        Title="ASYAWAVE"
+        Title="AsyaWave"
         Width="1380"
         Height="860"
         MinWidth="1040"
@@ -39,100 +39,120 @@
         <!-- Top Functional Status & Mode Switcher -->
         <Grid VerticalAlignment="Top" Margin="32,28,128,0" ColumnDefinitions="*,Auto">
           <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-            <Border Width="8" Height="8" Background="{StaticResource SignalBrush}" Classes="beacon-live" IsVisible="{Binding IsCoreRunning}" />
-            <Border Width="8" Height="8" Background="#5A6373" IsVisible="{Binding !IsCoreRunning}" />
-            <TextBlock Text="ASYAWAVE" Classes="mono" FontSize="13" LetterSpacing="3" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
-            <TextBlock Text="{Binding CoreStatusBadge}" FontSize="12" Foreground="{StaticResource TealBrush}" VerticalAlignment="Center" Margin="6,0,4,0" />
-            <Button Content="系统代理" Classes="filter-chip" Padding="8,3"
+            <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+              <Path Data="{StaticResource IconBrandMark}" Classes="ui-icon" Stroke="{StaticResource SignalBrush}" StrokeThickness="1.75" />
+              <TextBlock Text="AsyaWave" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BoneBrightBrush}" VerticalAlignment="Center" />
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding IsCoreRunning}" Margin="2,0,0,0">
+              <Border Classes="status-dot live beacon-live" />
+              <TextBlock Text="{Binding CoreStatusBadge}" FontSize="12" Foreground="{StaticResource TealBrush}" VerticalAlignment="Center" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding IsCoreMissing}" Margin="2,0,0,0">
+              <Border Classes="status-dot danger" />
+              <TextBlock Text="{Binding CoreStatusBadge}" FontSize="12" Foreground="{StaticResource RejectBrush}" VerticalAlignment="Center" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding IsCoreIdle}" Margin="2,0,0,0">
+              <Border Classes="status-dot" />
+              <TextBlock Text="{Binding CoreStatusBadge}" FontSize="12" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
+            </StackPanel>
+
+            <Border Width="1" Height="12" Background="{StaticResource LineStrongBrush}" Margin="2,0" />
+
+            <Button Content="系统代理" Classes="filter-chip" Padding="8,4"
                     Classes.active="{Binding SystemProxyEnabled}"
                     Command="{Binding ToggleSystemProxyCommand}"
                     ToolTip.Tip="快速开启或关闭 Windows 系统代理" />
-            <Button Content="{Binding HomeTunPillText}" Classes="filter-chip" Padding="8,3"
+            <Button Content="{Binding HomeTunPillText}" Classes="filter-chip" Padding="8,4"
                     Classes.active="{Binding IsHomeTunPillActive}"
                     IsEnabled="{Binding !IsCoreBusy}"
                     Command="{Binding ToggleTunCommand}"
                     ToolTip.Tip="快速开启或关闭 TUN 虚拟网卡全局接管（高亮表示虚拟网卡当前真实生效中）" />
-            <Button Content="{Binding GameModeHomePillText}" Classes="filter-chip" Padding="8,3"
+            <Button Content="{Binding GameModeHomePillText}" Classes="filter-chip" Padding="8,4"
                     Classes.active="{Binding IsGameModeActive}"
                     Command="{Binding OpenGameModeModalCommand}"
                     ToolTip.Tip="游戏模式入口：名单内的游戏启动时自动暂停 TUN 虚拟网卡，跳过 AsyaWave 接管，正常走其它游戏加速器或物理网卡直连" />
-            <Button Content="{Binding HomeConnectionsBadge}" Classes="filter-chip" Padding="8,3"
+            <Button Content="{Binding HomeConnectionsBadge}" Classes="filter-chip" Padding="8,4"
                     Command="{Binding SwitchTabCommand}" CommandParameter="3"
                     ToolTip.Tip="查看实时连接与进程流量" />
           </StackPanel>
 
-          <!-- Top-Right Mode Switcher (RULE / GLOBAL / DIRECT) + Global Exit Picker -->
+          <!-- Top-Right Mode Switcher (Rule / Global / Direct) + Global Exit Picker -->
           <StackPanel Grid.Column="1" HorizontalAlignment="Right" Spacing="8">
-            <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right">
-              <Button Content="RULE" Classes="mode-pill"
-                      Classes.active="{Binding ActiveMode, Converter={StaticResource StrEq}, ConverterParameter=rule}"
-                      Command="{Binding SetModeCommand}" CommandParameter="rule" />
-              <Button Content="GLOBAL" Classes="mode-pill"
-                      Classes.active="{Binding ActiveMode, Converter={StaticResource StrEq}, ConverterParameter=global}"
-                      Command="{Binding SetModeCommand}" CommandParameter="global" />
-              <Button Content="DIRECT" Classes="mode-pill"
-                      Classes.active="{Binding ActiveMode, Converter={StaticResource StrEq}, ConverterParameter=direct}"
-                      Command="{Binding SetModeCommand}" CommandParameter="direct" />
-            </StackPanel>
+            <Border Classes="segmented-track" HorizontalAlignment="Right">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button Content="Rule" Classes="mode-pill"
+                        Classes.active="{Binding ActiveMode, Converter={StaticResource StrEq}, ConverterParameter=rule}"
+                        Command="{Binding SetModeCommand}" CommandParameter="rule" />
+                <Button Content="Global" Classes="mode-pill"
+                        Classes.active="{Binding ActiveMode, Converter={StaticResource StrEq}, ConverterParameter=global}"
+                        Command="{Binding SetModeCommand}" CommandParameter="global" />
+                <Button Content="Direct" Classes="mode-pill"
+                        Classes.active="{Binding ActiveMode, Converter={StaticResource StrEq}, ConverterParameter=direct}"
+                        Command="{Binding SetModeCommand}" CommandParameter="direct" />
+              </StackPanel>
+            </Border>
 
             <Button IsVisible="{Binding IsGlobalMode}"
                     Classes="sharp-btn"
                     HorizontalAlignment="Right"
                     Padding="10,4"
                     Command="{Binding OpenGlobalExitPickerCommand}">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <TextBlock Text="全局出口" FontSize="11.5" Foreground="{StaticResource AshBrush}" />
-                <TextBlock Text="{Binding GlobalExitLabel}" FontSize="12" Foreground="{StaticResource AmberBrush}" />
-                <TextBlock Text="⇄" Classes="mono" FontSize="11.5" Foreground="{StaticResource SignalBrush}" />
+              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBlock Text="全局出口" FontSize="11.5" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding GlobalExitLabel}" FontSize="12" FontWeight="Medium" Foreground="{StaticResource BoneBrightBrush}" VerticalAlignment="Center" />
+                <Path Data="{StaticResource IconSwap}" Classes="ui-icon ui-icon-xs" Stroke="{StaticResource AshBrush}" />
               </StackPanel>
             </Button>
           </StackPanel>
         </Grid>
 
-        <!-- Lower-Left Functional Routing Summary -->
-        <StackPanel HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="32,0,0,100" Spacing="5">
-          <Button Classes="ghost-btn" Padding="0" HorizontalAlignment="Left"
-                  Command="{Binding SwitchTabCommand}" CommandParameter="1"
-                  ToolTip.Tip="点击前往策略组配置">
-            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Bottom">
-              <TextBlock Text="{Binding HomeRouteTitle}" FontSize="30" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" />
-              <TextBlock Text="{Binding HomeChainBadge}"
-                         IsVisible="{Binding HasHomeChainBadge}"
-                         Classes="mono" FontSize="12" Foreground="{StaticResource SignalBrush}"
-                         VerticalAlignment="Bottom" Margin="0,0,0,5" />
+        <!-- Unified Bottom Baseline: Routing Summary + Sparkline | Primary Action | Latency Readout -->
+        <Grid VerticalAlignment="Bottom" Margin="32,0,32,96" ColumnDefinitions="*,Auto,*">
+          <StackPanel Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Bottom" Spacing="6">
+            <Button Classes="ghost-btn" Padding="0" HorizontalAlignment="Left"
+                    Command="{Binding SwitchTabCommand}" CommandParameter="1"
+                    ToolTip.Tip="点击前往策略组配置">
+              <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Bottom">
+                <TextBlock Text="{Binding HomeRouteTitle}" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource BoneBrightBrush}" />
+                <TextBlock Text="{Binding HomeChainBadge}"
+                           IsVisible="{Binding HasHomeChainBadge}"
+                           Classes="mono" FontSize="12" Foreground="{StaticResource SignalBrush}"
+                           VerticalAlignment="Bottom" Margin="0,0,0,4" />
+              </StackPanel>
+            </Button>
+            <TextBlock Text="{Binding HomeSummaryLine}" FontSize="12" Foreground="{StaticResource AshBrush}" />
+            <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center" Margin="0,2,0,0">
+              <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                <TextBlock Text="{Binding UpRateText}" Classes="mono" FontSize="12" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding DownRateText}" Classes="mono" FontSize="12" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
+              </StackPanel>
+              <ctrl:TrafficSparklineControl Name="HomeTrafficSparkline" Width="136" Height="24" VerticalAlignment="Center" />
             </StackPanel>
-          </Button>
-          <TextBlock Text="{Binding HomeSummaryLine}" FontSize="12.5" Foreground="{StaticResource AshBrush}" />
-          <StackPanel Orientation="Horizontal" Spacing="16" Margin="0,2,0,0">
-            <TextBlock Text="{Binding UpRateText}" Classes="mono" FontSize="12.5" Foreground="{StaticResource AshBrush}" />
-            <TextBlock Text="{Binding DownRateText}" Classes="mono" FontSize="12.5" Foreground="{StaticResource AmberBrush}" />
           </StackPanel>
-        </StackPanel>
 
-        <!-- Lower-Center Single Clear Primary Action (Starts Core & Automatically Applies Configured System Proxy / TUN) -->
-        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,104">
-          <Button Classes="tx-monolith"
+          <Button Grid.Column="1" Classes="tx-monolith"
                   Classes.live="{Binding IsCoreRunning}"
                   Classes.busy="{Binding IsCoreBusy}"
                   IsEnabled="{Binding !IsCoreBusy}"
                   HorizontalAlignment="Center"
+                  VerticalAlignment="Bottom"
                   Command="{Binding ToggleTransmitCommand}">
-            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-              <Border Width="8" Height="8" Background="{StaticResource SignalBrush}" IsVisible="{Binding !IsCoreRunning}" />
-              <Border Width="8" Height="8" Background="#11151C" IsVisible="{Binding IsCoreRunning}" />
-              <TextBlock Text="{Binding TxButtonText}" LetterSpacing="2" />
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+              <Border Classes="status-dot signal" IsVisible="{Binding !IsCoreRunning}" />
+              <Border Classes="status-dot" Background="#11151C" IsVisible="{Binding IsCoreRunning}" />
+              <TextBlock Text="{Binding TxButtonText}" LetterSpacing="0.5" />
             </StackPanel>
           </Button>
-        </StackPanel>
 
-        <!-- Lower-Right Real Latency Readout -->
-        <StackPanel HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,32,102" Orientation="Horizontal" Spacing="6">
-          <TextBlock Text="{Binding HomeLatencyBig}" Classes="mono"
-                     Classes.latency-testing="{Binding IsHomeLatencyTesting}"
-                     FontSize="48" FontWeight="Light"
-                     Foreground="{Binding HomeLatencyColorHex, Converter={StaticResource HexBrush}}" />
-          <TextBlock Text="{Binding HomeLatencyUnit}" Classes="mono" FontSize="12" Foreground="{StaticResource DimBrush}" VerticalAlignment="Bottom" Margin="0,0,0,9" />
-        </StackPanel>
+          <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Bottom" Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="{Binding HomeLatencyBig}" Classes="mono"
+                       Classes.latency-testing="{Binding IsHomeLatencyTesting}"
+                       FontSize="44" FontWeight="Light"
+                       Foreground="{Binding HomeLatencyColorHex, Converter={StaticResource HexBrush}}" />
+            <TextBlock Text="{Binding HomeLatencyUnit}" Classes="mono" FontSize="12" Foreground="{StaticResource DimBrush}" VerticalAlignment="Bottom" Margin="0,0,0,8" />
+          </StackPanel>
+        </Grid>
       </Grid>
 
       <!-- ─────────────────────────────────────────────────────────── -->
@@ -148,31 +168,50 @@
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
               <TextBlock Text="代理与策略组" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
-              <TextBlock Text="{Binding ValidationBannerText}" FontSize="12"
-                         Foreground="{StaticResource TealBrush}" IsVisible="{Binding !ValidationHasIssues}" VerticalAlignment="Center" />
-              <TextBlock Text="{Binding ValidationBannerText}" FontSize="12"
-                         Foreground="{StaticResource AmberBrush}" IsVisible="{Binding ValidationHasIssues}" VerticalAlignment="Center" />
+              <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding !ValidationHasIssues}" VerticalAlignment="Center">
+                <Border Classes="status-dot live" />
+                <TextBlock Text="{Binding ValidationBannerText}" FontSize="12" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding ValidationHasIssues}" VerticalAlignment="Center">
+                <Border Classes="status-dot" Background="{StaticResource AmberBrush}" />
+                <TextBlock Text="{Binding ValidationBannerText}" FontSize="12" Foreground="{StaticResource AmberBrush}" VerticalAlignment="Center" />
+              </StackPanel>
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-              <Button Content="↶ 撤销" Classes="sharp-btn" IsEnabled="{Binding CanUndo}" Command="{Binding UndoCommand}" ToolTip.Tip="撤销上一步修改 (Ctrl+Z)" />
-              <Button Content="↷ 恢复" Classes="sharp-btn" IsEnabled="{Binding CanRedo}" Command="{Binding RedoCommand}" ToolTip.Tip="恢复已撤销的修改 (Ctrl+Y)" />
-              <Button Content="+ 新建策略组" Classes="sharp-accent" Command="{Binding OpenNewGroupModalCommand}" />
+              <Button Classes="sharp-btn" IsEnabled="{Binding CanUndo}" Command="{Binding UndoCommand}" ToolTip.Tip="撤销上一步修改 (Ctrl+Z)">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <Path Data="{StaticResource IconUndo}" Classes="ui-icon ui-icon-xs" />
+                  <TextBlock Text="撤销" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="sharp-btn" IsEnabled="{Binding CanRedo}" Command="{Binding RedoCommand}" ToolTip.Tip="恢复已撤销的修改 (Ctrl+Y)">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <Path Data="{StaticResource IconRedo}" Classes="ui-icon ui-icon-xs" />
+                  <TextBlock Text="恢复" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="sharp-accent" Command="{Binding OpenNewGroupModalCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <Path Data="{StaticResource IconPlus}" Classes="ui-icon ui-icon-xs" />
+                  <TextBlock Text="新建策略组" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
             </StackPanel>
           </Grid>
         </Border>
 
         <!-- Two-Pane Workspace: Left = Raw Node Pool | Right = Strategy Group Cards -->
-        <Grid Grid.Row="1" ColumnDefinitions="330,18,*">
+        <Grid Grid.Row="1" ColumnDefinitions="330,16,*">
 
           <!-- LEFT PANE: RAW NODE POOL (With Import '+' Action Pinned Cleanly at Bottom!) -->
           <Border Name="NodePoolDropZone"
                   Grid.Column="0"
                   Classes="blade"
-                  Padding="14">
+                  Padding="16">
             <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
               <!-- Node Pool Header -->
-              <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+              <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                   <TextBlock Text="节点列表" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
                   <TextBlock Text="{Binding TotalNodeCount}" Classes="mono" FontSize="12" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
@@ -182,8 +221,8 @@
                         IsEnabled="{Binding !IsTestingDelays}"
                         Command="{Binding TestAllNodesCommand}" ToolTip.Tip="测试全部节点延迟">
                   <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                    <TextBlock Text="⚡" IsVisible="{Binding !IsTestingDelays}" VerticalAlignment="Center" />
-                    <TextBlock Text="↻" Classes="mono spin-icon spinning" Foreground="{StaticResource IceBrush}" IsVisible="{Binding IsTestingDelays}" VerticalAlignment="Center" />
+                    <Path Data="{StaticResource IconBolt}" Classes="ui-icon ui-icon-xs" IsVisible="{Binding !IsTestingDelays}" />
+                    <Path Data="{StaticResource IconRefresh}" Classes="ui-icon ui-icon-xs spin-icon spinning" Stroke="{StaticResource IceBrush}" IsVisible="{Binding IsTestingDelays}" />
                     <TextBlock Text="{Binding TestProgressText}" VerticalAlignment="Center" />
                   </StackPanel>
                 </Button>
@@ -232,38 +271,41 @@
                                 Classes.test-ok="{Binding IsTestFlashOk}"
                                 Classes.test-fail="{Binding IsTestFlashFail}"
                                 MinHeight="64"
-                                Margin="0,0,0,7"
-                                Padding="10,9"
+                                Margin="0,0,0,8"
+                                Padding="12,10"
                                 Cursor="Hand"
                                 PointerPressed="OnNodeRowPointerPressed"
                                 ContextRequested="OnNodeRowContextRequested">
-                          <Grid ColumnDefinitions="3,*,Auto">
-                            <Border Grid.Column="0" Background="{Binding HorizonHex, Converter={StaticResource HexBrush}}" Margin="0,0,10,0" />
-                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                              <TextBlock Text="{Binding ProtocolBadge}" Classes="mono" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource AmberBrush}" />
+                          <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                              <TextBlock Text="{Binding ProtocolBadge}" Classes="mono" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource AshBrush}" />
                               <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" TextTrimming="CharacterEllipsis" />
                               <TextBlock Text="{Binding ServerPort}" Classes="mono" FontSize="11" Foreground="{StaticResource DimBrush}" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
-                            <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="4" Margin="8,0,0,0">
+                            <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="4" Margin="8,0,0,0">
                               <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right">
                                 <Button Classes="ghost-btn"
                                         Classes.testing="{Binding IsTesting}"
                                         IsEnabled="{Binding !IsTesting}"
-                                        Padding="4,1" FontSize="11"
+                                        Padding="4,2"
                                         Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).TestSingleNodeCommand}"
                                         CommandParameter="{Binding Id}"
                                         ToolTip.Tip="{Binding TestButtonToolTip}">
-                                  <Grid Width="13" Height="15">
-                                    <TextBlock Text="⚡" IsVisible="{Binding !IsTesting}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    <TextBlock Text="↻" Classes="mono spin-icon spinning" Foreground="{StaticResource IceBrush}" IsVisible="{Binding IsTesting}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                  <Grid Width="16" Height="16">
+                                    <Path Data="{StaticResource IconBolt}" Classes="ui-icon ui-icon-xs" IsVisible="{Binding !IsTesting}" />
+                                    <Path Data="{StaticResource IconRefresh}" Classes="ui-icon ui-icon-xs spin-icon spinning" Stroke="{StaticResource IceBrush}" IsVisible="{Binding IsTesting}" />
                                   </Grid>
                                 </Button>
-                                <Button Content="✎" Classes="ghost-btn" Padding="4,1" FontSize="11"
+                                <Button Classes="ghost-btn" Padding="4,2"
                                         Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenNodeEditorCommand}"
-                                        CommandParameter="{Binding Id}" ToolTip.Tip="编辑节点" />
-                                <Button Content="×" Classes="ghost-btn ghost-danger" Padding="4,1" FontSize="12"
+                                        CommandParameter="{Binding Id}" ToolTip.Tip="编辑节点">
+                                  <Path Data="{StaticResource IconEdit}" Classes="ui-icon ui-icon-xs" />
+                                </Button>
+                                <Button Classes="ghost-btn ghost-danger" Padding="4,2"
                                         Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).DeleteNodeCommand}"
-                                        CommandParameter="{Binding Id}" ToolTip.Tip="删除节点" />
+                                        CommandParameter="{Binding Id}" ToolTip.Tip="删除节点">
+                                  <Path Data="{StaticResource IconClose}" Classes="ui-icon ui-icon-xs" />
+                                </Button>
                               </StackPanel>
                               <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right" VerticalAlignment="Bottom">
                                 <TextBlock Text="{Binding LatencyText}" Classes="mono"
@@ -281,23 +323,31 @@
                 </StackPanel>
               </ScrollViewer>
 
-              <!-- Bottom Action Footer under Node List: + 导入 & + 手填 -->
+              <!-- Bottom Action Footer under Node List -->
               <Border Grid.Row="4" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,0" Margin="0,10,0,0">
                 <Grid ColumnDefinitions="*,8,Auto">
                   <Button Grid.Column="0"
-                          Content="+ 导入节点 / 订阅"
-                          Classes="sharp-accent"
+                          Classes="sharp-btn"
                           HorizontalAlignment="Stretch"
                           HorizontalContentAlignment="Center"
                           Padding="10,8"
                           Command="{Binding OpenImportModalCommand}"
-                          ToolTip.Tip="导入分享链接 / Base64 / Clash YAML / 订阅 / 规则集 (Ctrl+K)" />
+                          ToolTip.Tip="导入分享链接 / Base64 / Clash YAML / 订阅 / 规则集 (Ctrl+K)">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <Path Data="{StaticResource IconPlus}" Classes="ui-icon ui-icon-xs" />
+                      <TextBlock Text="导入节点 / 订阅" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
                   <Button Grid.Column="2"
-                          Content="+ 手填"
                           Classes="sharp-btn"
                           Padding="12,8"
                           Command="{Binding OpenNewNodeModalCommand}"
-                          ToolTip.Tip="手动填写单个节点" />
+                          ToolTip.Tip="手动填写单个节点">
+                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                      <Path Data="{StaticResource IconPlus}" Classes="ui-icon ui-icon-xs" />
+                      <TextBlock Text="手填" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
                 </Grid>
               </Border>
             </Grid>
@@ -318,11 +368,10 @@
                             Unloaded="OnGroupCardUnloaded">
                       <StackPanel Spacing="12">
                         <!-- Group Card Header -->
-                        <Grid ColumnDefinitions="Auto,*,Auto">
-                          <Border Grid.Column="0" Width="3" Background="{Binding AccentHex, Converter={StaticResource HexBrush}}" Margin="0,2,12,2" />
-                          <StackPanel Grid.Column="1" Spacing="3">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <StackPanel Grid.Column="0" Spacing="3">
                             <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                              <TextBlock Text="{Binding Name}" FontSize="16.5" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
+                              <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
                               <Border Classes="inline-tag" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding TypeBadge}" Classes="mono" FontSize="10.5" FontWeight="SemiBold"
                                            Foreground="{Binding AccentHex, Converter={StaticResource HexBrush}}" />
@@ -349,13 +398,18 @@
                                        TextWrapping="Wrap" />
                           </StackPanel>
 
-                          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                            <Button Content="⇄ 反转" Classes="ghost-btn"
+                          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <Button Classes="ghost-btn"
                                     IsVisible="{Binding IsRelay}"
                                     IsEnabled="{Binding !IsTesting}"
                                     ToolTip.Tip="反转链式各阶顺序并重新测速（第一跳服务端开启 SNI 覆盖导致 REALITY 超时时，可一键对调验证）"
                                     Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ReverseRelayGroupHopsCommand}"
-                                    CommandParameter="{Binding Id}" />
+                                    CommandParameter="{Binding Id}">
+                              <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                <Path Data="{StaticResource IconSwap}" Classes="ui-icon ui-icon-xs" />
+                                <TextBlock Text="反转" VerticalAlignment="Center" />
+                              </StackPanel>
+                            </Button>
                             <Button Content="重置链路" Classes="ghost-btn"
                                     IsVisible="{Binding IsRelay}"
                                     IsEnabled="{Binding !IsTesting}"
@@ -368,19 +422,28 @@
                                     Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).TestGroupNodesCommand}"
                                     CommandParameter="{Binding Id}">
                               <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                                <TextBlock Text="⚡" IsVisible="{Binding !IsTesting}" VerticalAlignment="Center" />
-                                <TextBlock Text="↻" Classes="mono spin-icon spinning" Foreground="{StaticResource IceBrush}" IsVisible="{Binding IsTesting}" VerticalAlignment="Center" />
+                                <Path Data="{StaticResource IconBolt}" Classes="ui-icon ui-icon-xs" IsVisible="{Binding !IsTesting}" />
+                                <Path Data="{StaticResource IconRefresh}" Classes="ui-icon ui-icon-xs spin-icon spinning" Stroke="{StaticResource IceBrush}" IsVisible="{Binding IsTesting}" />
                                 <TextBlock Text="{Binding TestButtonText}" VerticalAlignment="Center" />
                               </StackPanel>
                             </Button>
-                            <Button Content="+ 成员" Classes="sharp-btn" Padding="10,4"
-                                    Command="{Binding AddMemberCommand}" />
-                            <Button Content="✎" Classes="ghost-btn" ToolTip.Tip="编辑策略组"
+                            <Button Classes="sharp-btn" Padding="10,4"
+                                    Command="{Binding AddMemberCommand}">
+                              <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                <Path Data="{StaticResource IconPlus}" Classes="ui-icon ui-icon-xs" />
+                                <TextBlock Text="成员" VerticalAlignment="Center" />
+                              </StackPanel>
+                            </Button>
+                            <Button Classes="ghost-btn" ToolTip.Tip="编辑策略组"
                                     Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenEditGroupModalCommand}"
-                                    CommandParameter="{Binding Id}" />
-                            <Button Content="×" Classes="ghost-btn ghost-danger" ToolTip.Tip="删除策略组"
+                                    CommandParameter="{Binding Id}">
+                              <Path Data="{StaticResource IconEdit}" Classes="ui-icon ui-icon-xs" />
+                            </Button>
+                            <Button Classes="ghost-btn ghost-danger" ToolTip.Tip="删除策略组"
                                     Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).DeleteGroupCommand}"
-                                    CommandParameter="{Binding Id}" />
+                                    CommandParameter="{Binding Id}">
+                              <Path Data="{StaticResource IconClose}" Classes="ui-icon ui-icon-xs" />
+                            </Button>
                           </StackPanel>
                         </Grid>
 
@@ -412,38 +475,34 @@
                                         ToolTip.Tip="单击选中出口 · 拖拽移至其他组（支持滚轮）· 右键打开设置菜单"
                                         PointerPressed="OnMemberChipPointerPressed"
                                         ContextRequested="OnMemberChipContextRequested">
-                                  <Grid ColumnDefinitions="3.5,*">
-                                    <!-- Crisp Left Accent Stripe -->
-                                    <Border Grid.Column="0" Background="{Binding AccentHex, Converter={StaticResource HexBrush}}" IsVisible="{Binding !IsSelected}" />
-                                    <Border Grid.Column="0" Background="{StaticResource SignalBrush}" IsVisible="{Binding IsSelected}" />
-
-                                    <!-- 2-Row Hardware Plate matching Relay Blueprint Node Proportions -->
-                                    <Grid Grid.Column="1" RowDefinitions="Auto,*" Margin="10,7,6,8">
-                                      <!-- Top Row: Protocol Badge + Latency + Remove -->
-                                      <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto">
-                                        <Border Grid.Column="0" Classes="chip-badge-box" Padding="5,1" VerticalAlignment="Center">
-                                          <TextBlock Text="{Binding Badge}" Classes="mono" FontSize="9.5" FontWeight="Bold"
-                                                     Foreground="{Binding AccentHex, Converter={StaticResource HexBrush}}" />
-                                        </Border>
-                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                          <TextBlock Text="{Binding DisplayLatencyText}" Classes="mono chip-latency"
-                                                     Classes.latency-testing="{Binding IsTesting}"
-                                                     Classes.latency-timeout="{Binding IsLatencyTimeout}"
-                                                     IsVisible="{Binding HasLatency}"
-                                                     FontSize="10.5" VerticalAlignment="Center" />
-                                          <Button Content="×" Classes="ghost-btn ghost-danger chip-remove" Padding="3,0" FontSize="12" VerticalAlignment="Center"
-                                                  Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RemoveMemberCommand}"
-                                                  CommandParameter="{Binding}" ToolTip.Tip="移出此策略组" />
-                                        </StackPanel>
-                                      </Grid>
-
-                                      <!-- Bottom Row: Active Dot + Crisp Bold Node/Group Name -->
-                                      <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom">
-                                        <Border Width="6" Height="6" Background="{StaticResource SignalBrush}" IsVisible="{Binding IsSelected}" VerticalAlignment="Center" />
-                                        <Border Width="6" Height="6" Background="{StaticResource AmberBrush}" IsVisible="{Binding IsAutoSelected}" VerticalAlignment="Center" />
-                                        <TextBlock Text="{Binding Label}" Classes="chip-label" FontSize="13.5" TextTrimming="CharacterEllipsis" MaxWidth="154" VerticalAlignment="Center" />
+                                  <!-- 2-Row Hardware Plate matching Relay Blueprint Node Proportions -->
+                                  <Grid RowDefinitions="Auto,*" Margin="10,7,8,8">
+                                    <!-- Top Row: Protocol Badge + Latency + Remove -->
+                                    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto">
+                                      <Border Grid.Column="0" Classes="chip-badge-box" Padding="5,1" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Badge}" Classes="mono" FontSize="9.5" FontWeight="Bold"
+                                                   Foreground="{Binding AccentHex, Converter={StaticResource HexBrush}}" />
+                                      </Border>
+                                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding DisplayLatencyText}" Classes="mono chip-latency"
+                                                   Classes.latency-testing="{Binding IsTesting}"
+                                                   Classes.latency-timeout="{Binding IsLatencyTimeout}"
+                                                   IsVisible="{Binding HasLatency}"
+                                                   FontSize="10.5" VerticalAlignment="Center" />
+                                        <Button Classes="ghost-btn ghost-danger chip-remove" Padding="2,0" VerticalAlignment="Center"
+                                                Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RemoveMemberCommand}"
+                                                CommandParameter="{Binding}" ToolTip.Tip="移出此策略组">
+                                          <Path Data="{StaticResource IconClose}" Classes="ui-icon ui-icon-xs" />
+                                        </Button>
                                       </StackPanel>
                                     </Grid>
+
+                                    <!-- Bottom Row: Active Dot + Crisp Bold Node/Group Name -->
+                                    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom">
+                                      <Border Classes="status-dot signal" IsVisible="{Binding IsSelected}" />
+                                      <Border Classes="status-dot warn" IsVisible="{Binding IsAutoSelected}" />
+                                      <TextBlock Text="{Binding Label}" Classes="chip-label" FontSize="13.5" TextTrimming="CharacterEllipsis" MaxWidth="156" VerticalAlignment="Center" />
+                                    </StackPanel>
                                   </Grid>
                                 </Border>
                               </DataTemplate>
@@ -456,16 +515,16 @@
                           <StackPanel Spacing="8">
                             <Grid ColumnDefinitions="*,Auto">
                               <Button Classes="ghost-btn" Padding="0,2" HorizontalAlignment="Left" Command="{Binding ToggleRulesCommand}">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                  <TextBlock Text="▸" Classes="mono chevron-glyph" Classes.expanded="{Binding RulesExpanded}" FontSize="11.5" Foreground="{StaticResource AshBrush}" />
-                                  <TextBlock Text="{Binding RulesHeaderText}" FontSize="12" Foreground="{StaticResource AshBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                  <Path Data="{StaticResource IconChevronRight}" Classes="ui-icon ui-icon-xs chevron-glyph" Classes.expanded="{Binding RulesExpanded}" />
+                                  <TextBlock Text="{Binding RulesHeaderText}" FontSize="12" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
                                 </StackPanel>
                               </Button>
                               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-                                <Button Content="+ 已有规则" Classes="ghost-btn" FontSize="11.5"
+                                <Button Content="关联规则" Classes="ghost-btn" FontSize="11.5"
                                         Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenExistingRulePickerCommand}"
                                         CommandParameter="{Binding Id}" />
-                                <Button Content="+ 新建一条" Classes="ghost-btn" FontSize="11.5"
+                                <Button Content="新建规则" Classes="ghost-btn" FontSize="11.5"
                                         Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenNewRuleModalCommand}"
                                         CommandParameter="{Binding Id}" />
                               </StackPanel>
@@ -482,17 +541,14 @@
                                   <Border Classes="rule-capsule" Classes.drag-source="{Binding IsDragSource}" Margin="0,0,8,8"
                                           ToolTip.Tip="长按或拖拽到其他策略组 / DIRECT / REJECT 改挂目标 · 单击编辑"
                                           PointerPressed="OnGroupRuleChipPointerPressed">
-                                    <Grid ColumnDefinitions="3,Auto">
-                                      <Border Grid.Column="0" Background="{Binding ZoneAccentHex, Converter={StaticResource HexBrush}}" CornerRadius="2,0,0,2" />
-                                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7" Margin="8,0,10,0" VerticalAlignment="Center">
-                                        <TextBlock Text="⋮" FontSize="11" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
-                                        <Border Background="#2094CFE0" Padding="5,1" CornerRadius="2" VerticalAlignment="Center">
-                                          <TextBlock Text="{Binding KindBadge}" Classes="mono" FontSize="10" FontWeight="SemiBold"
-                                                     Foreground="{Binding ZoneAccentHex, Converter={StaticResource HexBrush}}" />
-                                        </Border>
-                                        <TextBlock Text="{Binding Summary}" FontSize="12.5" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
-                                      </StackPanel>
-                                    </Grid>
+                                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="8,0,10,0" VerticalAlignment="Center">
+                                      <Path Data="{StaticResource IconGrip}" Classes="ui-icon ui-icon-xs" Stroke="{StaticResource DimBrush}" />
+                                      <Border Background="#2094CFE0" Padding="5,1" CornerRadius="3" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding KindBadge}" Classes="mono" FontSize="10" FontWeight="SemiBold"
+                                                   Foreground="{Binding ZoneAccentHex, Converter={StaticResource HexBrush}}" />
+                                      </Border>
+                                      <TextBlock Text="{Binding Summary}" FontSize="12.5" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
+                                    </StackPanel>
                                   </Border>
                                 </DataTemplate>
                               </ItemsControl.ItemTemplate>
@@ -518,33 +574,30 @@
                             Loaded="OnSystemPolicyCardLoaded"
                             Unloaded="OnSystemPolicyCardUnloaded">
                       <StackPanel Spacing="10">
-                        <Grid ColumnDefinitions="Auto,*">
-                          <Border Grid.Column="0" Width="3" Background="{Binding AccentHex, Converter={StaticResource HexBrush}}" Margin="0,2,12,2" />
-                          <StackPanel Grid.Column="1" Spacing="2">
-                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                              <TextBlock Text="{Binding TargetId}" Classes="mono" FontSize="15" FontWeight="SemiBold"
-                                         Foreground="{Binding AccentHex, Converter={StaticResource HexBrush}}" />
-                              <TextBlock Text="{Binding DropFeedbackText}" IsVisible="{Binding IsDropAccept}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TealBrush}" VerticalAlignment="Center" />
-                              <TextBlock Text="{Binding DropFeedbackText}" IsVisible="{Binding IsDropReject}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource RejectBrush}" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <TextBlock Text="{Binding Subtitle}" FontSize="12" Foreground="{StaticResource AshBrush}" />
+                        <StackPanel Spacing="2">
+                          <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding TargetId}" Classes="mono" FontSize="15" FontWeight="SemiBold"
+                                       Foreground="{Binding AccentHex, Converter={StaticResource HexBrush}}" />
+                            <TextBlock Text="{Binding DropFeedbackText}" IsVisible="{Binding IsDropAccept}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TealBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding DropFeedbackText}" IsVisible="{Binding IsDropReject}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource RejectBrush}" VerticalAlignment="Center" />
                           </StackPanel>
-                        </Grid>
+                          <TextBlock Text="{Binding Subtitle}" FontSize="12" Foreground="{StaticResource AshBrush}" />
+                        </StackPanel>
 
                         <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
                           <StackPanel Spacing="8">
                             <Grid ColumnDefinitions="*,Auto">
                               <Button Classes="ghost-btn" Padding="0,2" HorizontalAlignment="Left" Command="{Binding ToggleRulesCommand}">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                  <TextBlock Text="▸" Classes="mono chevron-glyph" Classes.expanded="{Binding RulesExpanded}" FontSize="11.5" Foreground="{StaticResource AshBrush}" />
-                                  <TextBlock Text="{Binding RulesHeaderText}" FontSize="12" Foreground="{StaticResource AshBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                  <Path Data="{StaticResource IconChevronRight}" Classes="ui-icon ui-icon-xs chevron-glyph" Classes.expanded="{Binding RulesExpanded}" />
+                                  <TextBlock Text="{Binding RulesHeaderText}" FontSize="12" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
                                 </StackPanel>
                               </Button>
                               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-                                <Button Content="+ 已有规则" Classes="ghost-btn" FontSize="11.5"
+                                <Button Content="关联规则" Classes="ghost-btn" FontSize="11.5"
                                         Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenExistingRulePickerCommand}"
                                         CommandParameter="{Binding TargetId}" />
-                                <Button Content="+ 添加规则" Classes="ghost-btn" FontSize="11.5"
+                                <Button Content="新建规则" Classes="ghost-btn" FontSize="11.5"
                                         Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenNewRuleModalCommand}"
                                         CommandParameter="{Binding TargetId}" />
                               </StackPanel>
@@ -560,17 +613,14 @@
                                 <DataTemplate x:DataType="vm:GroupRuleMiniViewModel">
                                   <Border Classes="rule-capsule" Classes.drag-source="{Binding IsDragSource}" Margin="0,0,8,8"
                                           PointerPressed="OnGroupRuleChipPointerPressed">
-                                    <Grid ColumnDefinitions="3,Auto">
-                                      <Border Grid.Column="0" Background="{Binding ZoneAccentHex, Converter={StaticResource HexBrush}}" CornerRadius="2,0,0,2" />
-                                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7" Margin="8,0,10,0" VerticalAlignment="Center">
-                                        <TextBlock Text="⋮" FontSize="11" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
-                                        <Border Background="#2094CFE0" Padding="5,1" CornerRadius="2" VerticalAlignment="Center">
-                                          <TextBlock Text="{Binding KindBadge}" Classes="mono" FontSize="10" FontWeight="SemiBold"
-                                                     Foreground="{Binding ZoneAccentHex, Converter={StaticResource HexBrush}}" />
-                                        </Border>
-                                        <TextBlock Text="{Binding Summary}" FontSize="12.5" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
-                                      </StackPanel>
-                                    </Grid>
+                                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="8,0,10,0" VerticalAlignment="Center">
+                                      <Path Data="{StaticResource IconGrip}" Classes="ui-icon ui-icon-xs" Stroke="{StaticResource DimBrush}" />
+                                      <Border Background="#2094CFE0" Padding="5,1" CornerRadius="3" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding KindBadge}" Classes="mono" FontSize="10" FontWeight="SemiBold"
+                                                   Foreground="{Binding ZoneAccentHex, Converter={StaticResource HexBrush}}" />
+                                      </Border>
+                                      <TextBlock Text="{Binding Summary}" FontSize="12.5" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
+                                    </StackPanel>
                                   </Border>
                                 </DataTemplate>
                               </ItemsControl.ItemTemplate>
@@ -634,19 +684,25 @@
               <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
                 <TextBox Classes="sharp-input" FontFamily="{StaticResource MonoFont}" Width="195" Text="{Binding RouteTraceQuery}" Watermark="测试域名..." KeyDown="OnRouteTraceKeyDown" />
                 <Button Content="探测路径" Classes="sharp-btn" Command="{Binding RunRouteTraceCommand}" Click="OnRouteTraceConfirmedClicked" />
-                <Button Content="+ 新建规则" Classes="sharp-accent" Command="{Binding OpenNewRuleModalCommand}" />
+                <Button Classes="sharp-accent" Command="{Binding OpenNewRuleModalCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Path Data="{StaticResource IconPlus}" Classes="ui-icon ui-icon-xs" />
+                    <TextBlock Text="新建规则" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
               </StackPanel>
             </Grid>
           </Border>
 
           <Border Grid.Row="1"
                   IsVisible="{Binding HasRouteTraceResult}"
-                  Background="#22E26D53"
-                  BorderBrush="{StaticResource SignalBrush}"
-                  BorderThickness="2,0,0,0"
+                  Background="#18E26D53"
+                  BorderBrush="#4CE26D53"
+                  BorderThickness="1"
+                  CornerRadius="4"
                   Padding="14,10"
                   Margin="0,0,0,12">
-            <TextBlock Text="{Binding RouteTraceResultText}" FontSize="12.5" Foreground="{StaticResource AmberBrush}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding RouteTraceResultText}" FontSize="12.5" Foreground="{StaticResource BoneBrush}" TextWrapping="Wrap" />
           </Border>
 
           <ScrollViewer Name="RulesListScrollViewer" Grid.Row="2" Padding="0,0,6,0">
@@ -656,15 +712,20 @@
               <StackPanel Spacing="8">
                 <Border Classes="blade" Padding="14,10">
                   <Grid ColumnDefinitions="*,Auto">
-                    <Button Classes="ghost-btn" Padding="0" HorizontalAlignment="Left" Command="{Binding ToggleZoneCommand}" CommandParameter="Local">
-                      <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                        <Border Width="3" Height="16" Background="{StaticResource SignalBrush}" />
-                        <TextBlock Text="01 本地精确规则" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
+                    <Button Classes="ghost-btn" Padding="0,2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding ToggleZoneCommand}" CommandParameter="Local">
+                      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Path Data="{StaticResource IconChevronRight}" Classes="ui-icon ui-icon-xs chevron-glyph" Classes.expanded="{Binding LocalZoneOpen}" />
+                        <TextBlock Text="本地精确规则" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
                         <TextBlock Text="手写域名 / IP / 进程 · 最高优先级" FontSize="12" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
                       </StackPanel>
                     </Button>
-                    <Button Grid.Column="1" Content="+ 新建规则" Classes="sharp-btn" Padding="10,4"
-                            Command="{Binding OpenNewRuleModalCommand}" />
+                    <Button Grid.Column="1" Classes="sharp-btn" Padding="10,4" Margin="10,0,0,0"
+                            Command="{Binding OpenNewRuleModalCommand}">
+                      <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                        <Path Data="{StaticResource IconPlus}" Classes="ui-icon ui-icon-xs" />
+                        <TextBlock Text="新建规则" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
                   </Grid>
                 </Border>
                 <ItemsControl IsVisible="{Binding LocalZoneOpen}" ItemsSource="{Binding LocalRules}">
@@ -674,26 +735,31 @@
                               Classes.drag-source="{Binding IsDragSource}"
                               Classes.drop-accept="{Binding IsDropAccept}"
                               Classes.drop-reject="{Binding IsDropReject}"
-                              Margin="0,0,0,6" Padding="12,10" Cursor="Hand"
+                              Margin="0,0,0,6" Padding="14,10" Cursor="Hand"
                               Loaded="OnRuleRowLoaded"
                               Unloaded="OnRuleRowUnloaded"
                               PointerPressed="OnRuleRowPointerPressed">
-                        <Grid ColumnDefinitions="3,32,Auto,*,Auto,Auto">
-                          <Border Grid.Column="0" Background="{Binding TargetAccentHex, Converter={StaticResource HexBrush}}" Margin="0,0,10,0" />
-                          <TextBlock Grid.Column="1" Text="{Binding OrdinalText}" Classes="mono" FontSize="12" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
-                          <Border Grid.Column="2" Classes="inline-tag" Margin="0,0,12,0" VerticalAlignment="Center">
+                        <Grid ColumnDefinitions="32,Auto,*,Auto,Auto">
+                          <TextBlock Grid.Column="0" Text="{Binding OrdinalText}" Classes="mono" FontSize="12" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
+                          <Border Grid.Column="1" Classes="inline-tag" Margin="0,0,12,0" VerticalAlignment="Center">
                             <TextBlock Text="{Binding KindBadge}" Classes="mono" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource IceBrush}" />
                           </Border>
-                          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                             <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" />
                             <TextBlock Text="{Binding DetailText}" Classes="mono" FontSize="12" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
                           </StackPanel>
-                          <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2" Margin="0,0,12,0" VerticalAlignment="Center">
-                            <Button Content="↑" Classes="ghost-btn" Padding="5,2" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).NudgeRuleUpCommand}" CommandParameter="{Binding Id}" />
-                            <Button Content="↓" Classes="ghost-btn" Padding="5,2" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).NudgeRuleDownCommand}" CommandParameter="{Binding Id}" />
-                            <Button Content="×" Classes="ghost-btn ghost-danger" Padding="5,2" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).DeleteRuleCommand}" CommandParameter="{Binding Id}" />
+                          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" Margin="0,0,12,0" VerticalAlignment="Center">
+                            <Button Classes="ghost-btn" Padding="4,2" ToolTip.Tip="上移优先级" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).NudgeRuleUpCommand}" CommandParameter="{Binding Id}">
+                              <Path Data="{StaticResource IconArrowUp}" Classes="ui-icon ui-icon-xs" />
+                            </Button>
+                            <Button Classes="ghost-btn" Padding="4,2" ToolTip.Tip="下移优先级" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).NudgeRuleDownCommand}" CommandParameter="{Binding Id}">
+                              <Path Data="{StaticResource IconArrowDown}" Classes="ui-icon ui-icon-xs" />
+                            </Button>
+                            <Button Classes="ghost-btn ghost-danger" Padding="4,2" ToolTip.Tip="删除规则" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).DeleteRuleCommand}" CommandParameter="{Binding Id}">
+                              <Path Data="{StaticResource IconClose}" Classes="ui-icon ui-icon-xs" />
+                            </Button>
                           </StackPanel>
-                          <TextBlock Grid.Column="5" Text="{Binding TargetName, StringFormat='→ {0}'}" FontSize="12.5" FontWeight="SemiBold"
+                          <TextBlock Grid.Column="4" Text="{Binding TargetName, StringFormat='→ {0}'}" FontSize="12.5" FontWeight="SemiBold"
                                      Foreground="{Binding TargetAccentHex, Converter={StaticResource HexBrush}}" VerticalAlignment="Center" />
                         </Grid>
                       </Border>
@@ -706,21 +772,31 @@
               <StackPanel Spacing="8">
                 <Border Classes="blade" Padding="14,10">
                   <Grid ColumnDefinitions="*,Auto">
-                    <Button Classes="ghost-btn" Padding="0" HorizontalAlignment="Left" Command="{Binding ToggleZoneCommand}" CommandParameter="Online">
-                      <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                        <Border Width="3" Height="16" Background="{StaticResource AmberBrush}" />
-                        <TextBlock Text="02 在线规则集" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
+                    <Button Classes="ghost-btn" Padding="0,2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding ToggleZoneCommand}" CommandParameter="Online">
+                      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Path Data="{StaticResource IconChevronRight}" Classes="ui-icon ui-icon-xs chevron-glyph" Classes.expanded="{Binding OnlineZoneOpen}" />
+                        <TextBlock Text="在线规则集" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
                         <TextBlock Text=".mrs 二进制 / Loyalsoldier / ACL4SSR · 支持在线更新与本地缓存" FontSize="12" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
                       </StackPanel>
                     </Button>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" Margin="10,0,0,0" VerticalAlignment="Center">
                       <TextBlock Text="自动更新" FontSize="12" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
                       <ToggleButton Classes="mech-switch" IsChecked="{Binding RuleAutoUpdate}" />
-                      <Button Content="↻ 全部更新" Classes="sharp-btn" Padding="10,4"
+                      <Button Classes="sharp-btn" Padding="10,4"
                               IsEnabled="{Binding !IsUpdatingRuleSets}"
-                              Command="{Binding RefreshAllRuleSetsCommand}" />
-                      <Button Content="+ 导入规则集" Classes="sharp-accent" Padding="10,4"
-                              Command="{Binding OpenOnlinePresetModalCommand}" />
+                              Command="{Binding RefreshAllRuleSetsCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                          <Path Data="{StaticResource IconRefresh}" Classes="ui-icon ui-icon-xs spin-icon" Classes.spinning="{Binding IsUpdatingRuleSets}" />
+                          <TextBlock Text="全部更新" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                      <Button Classes="sharp-btn" Padding="10,4"
+                              Command="{Binding OpenOnlinePresetModalCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                          <Path Data="{StaticResource IconPlus}" Classes="ui-icon ui-icon-xs" />
+                          <TextBlock Text="导入规则集" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
                     </StackPanel>
                   </Grid>
                 </Border>
@@ -731,29 +807,39 @@
                               Classes.drag-source="{Binding IsDragSource}"
                               Classes.drop-accept="{Binding IsDropAccept}"
                               Classes.drop-reject="{Binding IsDropReject}"
-                              Margin="0,0,0,6" Padding="12,10" Cursor="Hand"
+                              Margin="0,0,0,6" Padding="14,10" Cursor="Hand"
                               Loaded="OnRuleRowLoaded"
                               Unloaded="OnRuleRowUnloaded"
                               PointerPressed="OnRuleRowPointerPressed">
-                        <Grid ColumnDefinitions="3,32,Auto,*,Auto,Auto">
-                          <Border Grid.Column="0" Background="{Binding TargetAccentHex, Converter={StaticResource HexBrush}}" Margin="0,0,10,0" />
-                          <TextBlock Grid.Column="1" Text="{Binding OrdinalText}" Classes="mono" FontSize="12" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
-                          <Border Grid.Column="2" Classes="inline-tag" Margin="0,0,12,0" VerticalAlignment="Center">
+                        <Grid ColumnDefinitions="32,Auto,*,Auto,Auto">
+                          <TextBlock Grid.Column="0" Text="{Binding OrdinalText}" Classes="mono" FontSize="12" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
+                          <Border Grid.Column="1" Classes="inline-tag" Margin="0,0,12,0" VerticalAlignment="Center">
                             <TextBlock Text="RULE-SET" Classes="mono" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource AmberBrush}" />
                           </Border>
-                          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                             <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" />
                             <TextBlock Text="{Binding DetailText}" Classes="mono" FontSize="11.5" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding CacheStatusText}" IsVisible="{Binding HasCacheStatus}" FontSize="11.5" Foreground="{StaticResource TealBrush}" VerticalAlignment="Center" />
+                            <Panel IsVisible="{Binding HasCacheStatus}" VerticalAlignment="Center">
+                              <TextBlock Text="{Binding CacheStatusText}" IsVisible="{Binding !IsCacheWarning}" FontSize="11.5" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
+                              <TextBlock Text="{Binding CacheStatusText}" IsVisible="{Binding IsCacheWarning}" FontSize="11.5" FontWeight="Medium" Foreground="{StaticResource AmberBrush}" VerticalAlignment="Center" />
+                            </Panel>
                           </StackPanel>
-                          <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2" Margin="0,0,12,0" VerticalAlignment="Center">
-                            <Button Content="↻" Classes="ghost-btn" Padding="5,2" ToolTip.Tip="在线更新此规则集"
-                                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RefreshSingleRuleSetCommand}" CommandParameter="{Binding RuleSetId}" />
-                            <Button Content="↑" Classes="ghost-btn" Padding="5,2" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).NudgeRuleUpCommand}" CommandParameter="{Binding Id}" />
-                            <Button Content="↓" Classes="ghost-btn" Padding="5,2" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).NudgeRuleDownCommand}" CommandParameter="{Binding Id}" />
-                            <Button Content="×" Classes="ghost-btn ghost-danger" Padding="5,2" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).DeleteRuleCommand}" CommandParameter="{Binding Id}" />
+                          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" Margin="0,0,12,0" VerticalAlignment="Center">
+                            <Button Classes="ghost-btn" Padding="4,2" ToolTip.Tip="在线更新此规则集"
+                                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RefreshSingleRuleSetCommand}" CommandParameter="{Binding RuleSetId}">
+                              <Path Data="{StaticResource IconRefresh}" Classes="ui-icon ui-icon-xs" />
+                            </Button>
+                            <Button Classes="ghost-btn" Padding="4,2" ToolTip.Tip="上移优先级" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).NudgeRuleUpCommand}" CommandParameter="{Binding Id}">
+                              <Path Data="{StaticResource IconArrowUp}" Classes="ui-icon ui-icon-xs" />
+                            </Button>
+                            <Button Classes="ghost-btn" Padding="4,2" ToolTip.Tip="下移优先级" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).NudgeRuleDownCommand}" CommandParameter="{Binding Id}">
+                              <Path Data="{StaticResource IconArrowDown}" Classes="ui-icon ui-icon-xs" />
+                            </Button>
+                            <Button Classes="ghost-btn ghost-danger" Padding="4,2" ToolTip.Tip="删除规则" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).DeleteRuleCommand}" CommandParameter="{Binding Id}">
+                              <Path Data="{StaticResource IconClose}" Classes="ui-icon ui-icon-xs" />
+                            </Button>
                           </StackPanel>
-                          <TextBlock Grid.Column="5" Text="{Binding TargetName, StringFormat='→ {0}'}" FontSize="12.5" FontWeight="SemiBold"
+                          <TextBlock Grid.Column="4" Text="{Binding TargetName, StringFormat='→ {0}'}" FontSize="12.5" FontWeight="SemiBold"
                                      Foreground="{Binding TargetAccentHex, Converter={StaticResource HexBrush}}" VerticalAlignment="Center" />
                         </Grid>
                       </Border>
@@ -766,14 +852,19 @@
               <StackPanel Spacing="8">
                 <Border Classes="blade" Padding="14,10">
                   <Grid ColumnDefinitions="*,Auto">
-                    <Button Classes="ghost-btn" Padding="0" HorizontalAlignment="Left" Command="{Binding ToggleZoneCommand}" CommandParameter="Geo">
-                      <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                        <Border Width="3" Height="16" Background="{StaticResource IceBrush}" />
-                        <TextBlock Text="03 GEO 离线数据" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
+                    <Button Classes="ghost-btn" Padding="0,2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding ToggleZoneCommand}" CommandParameter="Geo">
+                      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Path Data="{StaticResource IconChevronRight}" Classes="ui-icon ui-icon-xs chevron-glyph" Classes.expanded="{Binding GeoZoneOpen}" />
+                        <TextBlock Text="GEO 离线数据" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
                         <TextBlock Text="GEOSITE / GEOIP · 离线快速命中" FontSize="12" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
                       </StackPanel>
                     </Button>
-                    <Button Grid.Column="1" Content="+ 添加 GEO" Classes="sharp-btn" Padding="10,4" Command="{Binding OpenGeoModalCommand}" />
+                    <Button Grid.Column="1" Classes="sharp-btn" Padding="10,4" Margin="10,0,0,0" Command="{Binding OpenGeoModalCommand}">
+                      <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                        <Path Data="{StaticResource IconPlus}" Classes="ui-icon ui-icon-xs" />
+                        <TextBlock Text="添加 GEO" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
                   </Grid>
                 </Border>
                 <ItemsControl IsVisible="{Binding GeoZoneOpen}" ItemsSource="{Binding GeoRules}">
@@ -783,26 +874,31 @@
                               Classes.drag-source="{Binding IsDragSource}"
                               Classes.drop-accept="{Binding IsDropAccept}"
                               Classes.drop-reject="{Binding IsDropReject}"
-                              Margin="0,0,0,6" Padding="12,10" Cursor="Hand"
+                              Margin="0,0,0,6" Padding="14,10" Cursor="Hand"
                               Loaded="OnRuleRowLoaded"
                               Unloaded="OnRuleRowUnloaded"
                               PointerPressed="OnRuleRowPointerPressed">
-                        <Grid ColumnDefinitions="3,32,Auto,*,Auto,Auto">
-                          <Border Grid.Column="0" Background="{Binding TargetAccentHex, Converter={StaticResource HexBrush}}" Margin="0,0,10,0" />
-                          <TextBlock Grid.Column="1" Text="{Binding OrdinalText}" Classes="mono" FontSize="12" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
-                          <Border Grid.Column="2" Classes="inline-tag" Margin="0,0,12,0" VerticalAlignment="Center">
+                        <Grid ColumnDefinitions="32,Auto,*,Auto,Auto">
+                          <TextBlock Grid.Column="0" Text="{Binding OrdinalText}" Classes="mono" FontSize="12" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
+                          <Border Grid.Column="1" Classes="inline-tag" Margin="0,0,12,0" VerticalAlignment="Center">
                             <TextBlock Text="{Binding KindBadge}" Classes="mono" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource IceBrush}" />
                           </Border>
-                          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                             <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" />
                             <TextBlock Text="{Binding DetailText}" Classes="mono" FontSize="12" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
                           </StackPanel>
-                          <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2" Margin="0,0,12,0" VerticalAlignment="Center">
-                            <Button Content="↑" Classes="ghost-btn" Padding="5,2" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).NudgeRuleUpCommand}" CommandParameter="{Binding Id}" />
-                            <Button Content="↓" Classes="ghost-btn" Padding="5,2" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).NudgeRuleDownCommand}" CommandParameter="{Binding Id}" />
-                            <Button Content="×" Classes="ghost-btn ghost-danger" Padding="5,2" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).DeleteRuleCommand}" CommandParameter="{Binding Id}" />
+                          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" Margin="0,0,12,0" VerticalAlignment="Center">
+                            <Button Classes="ghost-btn" Padding="4,2" ToolTip.Tip="上移优先级" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).NudgeRuleUpCommand}" CommandParameter="{Binding Id}">
+                              <Path Data="{StaticResource IconArrowUp}" Classes="ui-icon ui-icon-xs" />
+                            </Button>
+                            <Button Classes="ghost-btn" Padding="4,2" ToolTip.Tip="下移优先级" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).NudgeRuleDownCommand}" CommandParameter="{Binding Id}">
+                              <Path Data="{StaticResource IconArrowDown}" Classes="ui-icon ui-icon-xs" />
+                            </Button>
+                            <Button Classes="ghost-btn ghost-danger" Padding="4,2" ToolTip.Tip="删除规则" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).DeleteRuleCommand}" CommandParameter="{Binding Id}">
+                              <Path Data="{StaticResource IconClose}" Classes="ui-icon ui-icon-xs" />
+                            </Button>
                           </StackPanel>
-                          <TextBlock Grid.Column="5" Text="{Binding TargetName, StringFormat='→ {0}'}" FontSize="12.5" FontWeight="SemiBold"
+                          <TextBlock Grid.Column="4" Text="{Binding TargetName, StringFormat='→ {0}'}" FontSize="12.5" FontWeight="SemiBold"
                                      Foreground="{Binding TargetAccentHex, Converter={StaticResource HexBrush}}" VerticalAlignment="Center" />
                         </Grid>
                       </Border>
@@ -814,10 +910,12 @@
               <!-- ZONE 4: TERMINAL MATCH RULE -->
               <StackPanel Spacing="8">
                 <Border Classes="blade" Padding="14,10">
-                  <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <Border Width="3" Height="16" Background="{StaticResource TealBrush}" />
-                    <TextBlock Text="04 兜底规则 (MATCH)" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
-                    <TextBlock Text="始终锁定在最后 · 拖到左侧目标或点击可切换兜底出口" FontSize="12" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
+                  <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Text="兜底规则" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
+                    <Border Classes="inline-tag" VerticalAlignment="Center">
+                      <TextBlock Text="MATCH" Classes="mono" FontSize="10" Foreground="{StaticResource DimBrush}" />
+                    </Border>
+                    <TextBlock Text="始终锁定在最后 · 拖到左侧目标或点击切换兜底出口" FontSize="12" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
                   </StackPanel>
                 </Border>
                 <ItemsControl ItemsSource="{Binding TerminalRules}">
@@ -826,20 +924,19 @@
                       <Border Classes="blade rule-row"
                               Classes.drag-source="{Binding IsDragSource}"
                               Classes.drop-reject="{Binding IsDropReject}"
-                              Margin="0,0,0,6" Padding="12,10" Cursor="Hand"
+                              Margin="0,0,0,6" Padding="14,10" Cursor="Hand"
                               Loaded="OnRuleRowLoaded"
                               Unloaded="OnRuleRowUnloaded"
                               PointerPressed="OnRuleRowPointerPressed">
-                        <Grid ColumnDefinitions="3,Auto,*,Auto">
-                          <Border Grid.Column="0" Background="{Binding TargetAccentHex, Converter={StaticResource HexBrush}}" Margin="0,0,12,0" />
-                          <Border Grid.Column="1" Classes="inline-tag" Margin="0,0,12,0" VerticalAlignment="Center">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                          <Border Grid.Column="0" Classes="inline-tag" Margin="0,0,12,0" VerticalAlignment="Center">
                             <TextBlock Text="MATCH" Classes="mono" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TealBrush}" />
                           </Border>
-                          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                             <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" />
                             <TextBlock Text="{Binding DetailText}" FontSize="12" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
                           </StackPanel>
-                          <TextBlock Grid.Column="3" Text="{Binding TargetName, StringFormat='→ {0}'}" FontSize="13" FontWeight="SemiBold"
+                          <TextBlock Grid.Column="2" Text="{Binding TargetName, StringFormat='→ {0}'}" FontSize="13" FontWeight="SemiBold"
                                      Foreground="{Binding TargetAccentHex, Converter={StaticResource HexBrush}}" VerticalAlignment="Center" />
                         </Grid>
                       </Border>
@@ -863,24 +960,30 @@
         <!-- Header Bar -->
         <Border Grid.Row="0" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,12" Margin="0,0,0,12">
           <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
-              <TextBlock Text="连接" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
-              <TextBlock Text="{Binding ActiveConnectionsTabText}" Classes="mono" FontSize="12" Foreground="{StaticResource TealBrush}" VerticalAlignment="Center" />
-              <TextBlock Text="·" FontSize="12" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
-              <TextBlock Text="{Binding ClosedConnectionsTabText}" Classes="mono" FontSize="12" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
-            </StackPanel>
+            <TextBlock Text="实时连接" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
               <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <TextBlock Text="下载量:" FontSize="12" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="下载" FontSize="12" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
                 <TextBlock Text="{Binding TotalDownloadText}" Classes="mono" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TealBrush}" VerticalAlignment="Center" />
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <TextBlock Text="上传量:" FontSize="12" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding TotalUploadText}" Classes="mono" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource AmberBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="上传" FontSize="12" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding TotalUploadText}" Classes="mono" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource IceBrush}" VerticalAlignment="Center" />
               </StackPanel>
-              <Button Content="{Binding PauseConnectionsLabel}" Classes="sharp-btn" Padding="10,5" Command="{Binding ToggleConnectionsPausedCommand}" ToolTip.Tip="暂停或恢复连接列表实时刷新" />
-              <Button Content="{Binding ConnectionSortLabel}" Classes="sharp-btn" Padding="10,5" Command="{Binding CycleConnectionSortCommand}" ToolTip.Tip="切换排序方式（最新 / 下载量 / 上传量 / 速率）" />
+              <Button Classes="sharp-btn" Padding="10,5" Command="{Binding ToggleConnectionsPausedCommand}" ToolTip.Tip="暂停或恢复连接列表实时刷新">
+                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                  <Path Data="{StaticResource IconPause}" Classes="ui-icon ui-icon-xs" IsVisible="{Binding !IsConnectionsPaused}" />
+                  <Path Data="{StaticResource IconPlay}" Classes="ui-icon ui-icon-xs" IsVisible="{Binding IsConnectionsPaused}" />
+                  <TextBlock Text="{Binding PauseConnectionsLabel}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="sharp-btn" Padding="10,5" Command="{Binding CycleConnectionSortCommand}" ToolTip.Tip="切换排序方式（最新 / 下载量 / 上传量 / 速率）">
+                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                  <Path Data="{StaticResource IconSort}" Classes="ui-icon ui-icon-xs" />
+                  <TextBlock Text="{Binding ConnectionSortLabel}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
               <Button Content="{Binding CloseConnectionsButtonText}" Classes="sharp-accent" Padding="14,5" Command="{Binding CloseAllOrClearConnectionsCommand}" />
             </StackPanel>
           </Grid>
@@ -890,7 +993,7 @@
         <StackPanel Grid.Row="1" Spacing="8" Margin="0,0,0,12">
           <Grid ColumnDefinitions="Auto,12,*">
             <!-- Active / Closed Segmented Switch -->
-            <Border Grid.Column="0" Background="{StaticResource InkBrush}" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" CornerRadius="2" Padding="2">
+            <Border Grid.Column="0" Background="{StaticResource InkBrush}" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" CornerRadius="4" Padding="2">
               <StackPanel Orientation="Horizontal" Spacing="2">
                 <Button Content="{Binding ActiveConnectionsTabText}" Classes="mode-pill" Padding="12,5"
                         Classes.active="{Binding IsShowingActiveConnections}"
@@ -987,8 +1090,8 @@
                       HorizontalAlignment="Center"
                       VerticalAlignment="Center"
                       Spacing="10">
-            <Border Width="54" Height="54" Background="{StaticResource InkBrush}" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" CornerRadius="4" HorizontalAlignment="Center">
-              <TextBlock Text="▭" FontSize="24" Foreground="{StaticResource AshBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Border Width="54" Height="54" Background="{StaticResource InkBrush}" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" CornerRadius="6" HorizontalAlignment="Center">
+              <Path Data="{StaticResource IconActivity}" Classes="ui-icon ui-icon-lg" Stroke="{StaticResource DimBrush}" />
             </Border>
             <TextBlock Text="{Binding ConnectionsEmptyTitle}" FontSize="15" FontWeight="Medium" Foreground="{StaticResource AshBrush}" HorizontalAlignment="Center" />
             <TextBlock Text="{Binding ConnectionsEmptySubtitle}"
@@ -1004,13 +1107,12 @@
               <ItemsControl ItemsSource="{Binding FilteredConnections}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:ConnectionItemViewModel">
-                    <Border Classes="blade" Margin="0,0,0,6" Padding="12,9" Cursor="Hand" PointerPressed="OnConnectionRowPressed">
-                      <Grid ColumnDefinitions="3,*,Auto">
-                        <Border Grid.Column="0" Background="{Binding AccentHex, Converter={StaticResource HexBrush}}" Margin="0,0,12,0" />
-
-                        <StackPanel Grid.Column="1" Spacing="5">
-                          <!-- Row 1: Process Pill + Endpoint + Network/Inbound + Duration -->
+                    <Border Classes="blade" Margin="0,0,0,6" Padding="14,10" Cursor="Hand" PointerPressed="OnConnectionRowPressed">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Grid.Column="0" Spacing="5">
+                          <!-- Row 1: Status Dot + Process Pill + Endpoint + Network/Inbound + Duration -->
                           <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <Border Classes="status-dot" Background="{Binding AccentHex, Converter={StaticResource HexBrush}}" />
                             <Button Classes="ghost-btn" Padding="6,2" Background="#1FD6DDE8"
                                     Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).FilterByConnectionProcessCommand}"
                                     CommandParameter="{Binding ProcessName}"
@@ -1030,7 +1132,7 @@
                                     Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).FilterByConnectionRuleCommand}"
                                     CommandParameter="{Binding RuleText}"
                                     ToolTip.Tip="点击按此规则筛选">
-                              <TextBlock Text="{Binding RuleText}" Classes="mono" FontSize="10.5" Foreground="{StaticResource AmberBrush}" />
+                              <TextBlock Text="{Binding RuleText}" Classes="mono" FontSize="10.5" Foreground="{StaticResource AshBrush}" />
                             </Button>
                             <TextBlock Text="{Binding ChainText}" FontSize="12" Foreground="{StaticResource AshBrush}" TextTrimming="CharacterEllipsis" MaxWidth="460" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding DestinationIpSubtitle, StringFormat='· {0}'}"
@@ -1040,22 +1142,24 @@
                         </StackPanel>
 
                         <!-- Right Metrics & Disconnect -->
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" Margin="12,0,0,0">
                           <StackPanel Spacing="2" HorizontalAlignment="Right">
                             <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
                               <TextBlock Text="{Binding DownloadText, StringFormat='↓ {0}'}" Classes="mono" FontSize="12" Foreground="{StaticResource TealBrush}" />
-                              <TextBlock Text="{Binding UploadText, StringFormat='↑ {0}'}" Classes="mono" FontSize="12" Foreground="{StaticResource AmberBrush}" />
+                              <TextBlock Text="{Binding UploadText, StringFormat='↑ {0}'}" Classes="mono" FontSize="12" Foreground="{StaticResource IceBrush}" />
                             </StackPanel>
                             <TextBlock Text="{Binding SpeedText}"
                                        IsVisible="{Binding HasSpeed}"
                                        Classes="mono" FontSize="10.5" Foreground="{StaticResource DimBrush}" HorizontalAlignment="Right" />
                           </StackPanel>
 
-                          <Button Content="×" Classes="ghost-btn ghost-danger"
+                          <Button Classes="ghost-btn ghost-danger"
                                   IsVisible="{Binding IsActive}"
                                   Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).CloseSingleConnectionCommand}"
                                   CommandParameter="{Binding Id}"
-                                  ToolTip.Tip="断开此连接" />
+                                  ToolTip.Tip="断开此连接">
+                            <Path Data="{StaticResource IconClose}" Classes="ui-icon ui-icon-xs" />
+                          </Button>
                         </StackPanel>
                       </Grid>
                     </Border>
@@ -1075,76 +1179,109 @@
       </Grid>
 
       <!-- ─────────────────────────────────────────────────────────── -->
-      <!-- VIEW 4: 05 系统 — ENGINE SETTINGS + SUBSCRIPTIONS + YAML     -->
+      <!-- VIEW 4: 系统 — GROUPED SETTINGS, ENGINE, SUBSCRIPTIONS, YAML -->
       <!-- ─────────────────────────────────────────────────────────── -->
       <ScrollViewer Name="View4" Classes="page-view"
                     IsVisible="{Binding ActiveTabIndex, Converter={StaticResource IntEq}, ConverterParameter=4}"
                     Margin="28,44,28,82">
-        <StackPanel MaxWidth="820" HorizontalAlignment="Center" Width="780" Spacing="26">
+        <StackPanel MaxWidth="820" HorizontalAlignment="Center" Width="780" Spacing="24">
 
-          <!-- Core Engine Header -->
+          <!-- Core Engine & Version Card -->
           <StackPanel Spacing="10">
-            <Border BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,18">
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="4">
-                  <StackPanel Orientation="Horizontal" Spacing="10">
-                    <TextBlock Text="Mihomo 内核" FontSize="12.5" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding AppVersionText}" Classes="mono" FontSize="11.5" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
-                    <StackPanel Orientation="Horizontal" Spacing="4" Margin="4,0,0,0">
-                      <Button Content="内置" Classes="filter-chip" Padding="7,2" FontSize="11"
-                              IsEnabled="{Binding !IsCoreBusy}"
-                              Classes.active="{Binding CoreChannel, Converter={StaticResource StrEq}, ConverterParameter=bundled}"
-                              Command="{Binding SetCoreChannelCommand}" CommandParameter="bundled"
-                              ToolTip.Tip="使用安装包自带的 Mihomo 内核" />
-                      <Button Content="Stable" Classes="filter-chip" Padding="7,2" FontSize="11"
-                              IsEnabled="{Binding !IsCoreBusy}"
-                              Classes.active="{Binding CoreChannel, Converter={StaticResource StrEq}, ConverterParameter=stable}"
-                              Command="{Binding SetCoreChannelCommand}" CommandParameter="stable"
-                              ToolTip.Tip="使用官方 Mihomo Stable 正式版内核" />
-                      <Button Content="Alpha" Classes="filter-chip" Padding="7,2" FontSize="11"
-                              IsEnabled="{Binding !IsCoreBusy}"
-                              Classes.active="{Binding CoreChannel, Converter={StaticResource StrEq}, ConverterParameter=alpha}"
-                              Command="{Binding SetCoreChannelCommand}" CommandParameter="alpha"
-                              ToolTip.Tip="使用官方 Mihomo Alpha 预览版内核" />
+            <Border Classes="settings-card">
+              <StackPanel>
+                <!-- Primary Engine Row -->
+                <Grid ColumnDefinitions="*,Auto" Margin="20,18">
+                  <StackPanel Spacing="6" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <TextBlock Text="Mihomo 内核" FontSize="12" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
+                      <Border Width="1" Height="10" Background="{StaticResource LineStrongBrush}" VerticalAlignment="Center" />
+                      <TextBlock Text="{Binding AppVersionText}" Classes="mono" FontSize="11.5" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                      <TextBlock Text="Mihomo" Classes="mono" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource BoneBrightBrush}" VerticalAlignment="Center" />
+                      <TextBlock Text="{Binding MihomoVersionText}" Classes="mono" FontSize="18" FontWeight="Normal" Foreground="{StaticResource AshBrush}" VerticalAlignment="Bottom" Margin="0,0,0,2" />
+                      <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding IsCoreRunning}" Margin="4,2,0,0">
+                        <Border Classes="status-dot live beacon-live" />
+                        <TextBlock Text="{Binding CoreStatusBadge}" FontSize="12" Foreground="{StaticResource TealBrush}" VerticalAlignment="Center" />
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding IsCoreMissing}" Margin="4,2,0,0">
+                        <Border Classes="status-dot danger" />
+                        <TextBlock Text="{Binding CoreStatusBadge}" FontSize="12" Foreground="{StaticResource RejectBrush}" VerticalAlignment="Center" />
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding IsCoreIdle}" Margin="4,2,0,0">
+                        <Border Classes="status-dot" />
+                        <TextBlock Text="{Binding CoreStatusBadge}" FontSize="12" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
+                      </StackPanel>
                     </StackPanel>
                   </StackPanel>
-                  <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Bottom">
-                    <TextBlock Text="MIHOMO" Classes="mono" FontSize="28" FontWeight="Normal" Foreground="{StaticResource BoneBrush}" />
-                    <TextBlock Text="{Binding MihomoVersionText}" Classes="mono" FontSize="26" FontWeight="Normal" Foreground="{StaticResource SignalBrush}" />
-                    <TextBlock Text="{Binding CoreStatusBadge}" FontSize="12.5" Foreground="{StaticResource TealBrush}" VerticalAlignment="Bottom" Margin="8,0,0,5" />
-                  </StackPanel>
-                </StackPanel>
-                <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Bottom" HorizontalAlignment="Right">
-                  <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
-                    <Button Content="正式版" Classes="filter-chip" Padding="7,3" FontSize="11"
-                            Classes.active="{Binding UpdateChannel, Converter={StaticResource StrEq}, ConverterParameter=release}"
-                            Command="{Binding SetUpdateChannelCommand}" CommandParameter="release"
-                            ToolTip.Tip="应用更新通道：GitHub 正式版" />
-                    <Button Content="预览版" Classes="filter-chip" Padding="7,3" FontSize="11"
-                            Classes.active="{Binding UpdateChannel, Converter={StaticResource StrEq}, ConverterParameter=preview}"
-                            Command="{Binding SetUpdateChannelCommand}" CommandParameter="preview"
-                            ToolTip.Tip="应用更新通道：GitHub Preview 预发布版" />
-                    <Button Content="{Binding UpdateCheckButtonText}" Classes="sharp-btn" Padding="10,4"
-                            IsEnabled="{Binding !IsCheckingUpdate}"
-                            Command="{Binding CheckForUpdateCommand}"
-                            ToolTip.Tip="从 GitHub Releases 检查 AsyaWave 新版本" />
-                  </StackPanel>
-                  <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-                    <Button Content="重置网络" Classes="sharp-btn" IsVisible="{Binding IsCoreRunning}" IsEnabled="{Binding !IsCoreBusy}" Command="{Binding ResetNetworkStackCommand}" ToolTip.Tip="清理僵死连接、刷新 DNS/FakeIP 缓存并重启内核（休眠唤醒或长时间运行卡顿时可一键恢复）" />
-                    <Button Content="{Binding DownloadCoreButtonText}" Classes="sharp-btn" IsEnabled="{Binding !IsDownloadingCore}" Command="{Binding DownloadOfficialCoreCommand}" ToolTip.Tip="从官方仓库下载或更新所选通道的 Mihomo 内核" />
+
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Right">
+                    <Button Content="重置网络" Classes="sharp-btn" IsVisible="{Binding IsCoreRunning}" IsEnabled="{Binding !IsCoreBusy}" Command="{Binding ResetNetworkStackCommand}" ToolTip.Tip="清理僵死连接、刷新 DNS/FakeIP 缓存并重启内核" />
                     <Button Content="退出程序" Classes="sharp-btn" Command="{Binding RequestExplicitExitCommand}" ToolTip.Tip="彻底关闭内核并退出 AsyaWave (Ctrl+Q)" />
                     <Button Content="{Binding TxButtonText}" Classes="sharp-accent" IsEnabled="{Binding !IsCoreBusy}" Command="{Binding ToggleTransmitCommand}" />
                   </StackPanel>
-                </StackPanel>
-              </Grid>
+                </Grid>
+
+                <!-- Secondary Channel & Update Strip -->
+                <Border Background="{StaticResource InkBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" CornerRadius="0,0,5,5" Padding="20,10">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <TextBlock Text="内核通道" FontSize="11.5" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
+                      <Border Classes="segmented-track">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                          <Button Content="内置" Classes="mode-pill" Padding="8,3" FontSize="11"
+                                  IsEnabled="{Binding !IsCoreBusy}"
+                                  Classes.active="{Binding CoreChannel, Converter={StaticResource StrEq}, ConverterParameter=bundled}"
+                                  Command="{Binding SetCoreChannelCommand}" CommandParameter="bundled"
+                                  ToolTip.Tip="使用安装包自带的 Mihomo 内核" />
+                          <Button Content="Stable" Classes="mode-pill" Padding="8,3" FontSize="11"
+                                  IsEnabled="{Binding !IsCoreBusy}"
+                                  Classes.active="{Binding CoreChannel, Converter={StaticResource StrEq}, ConverterParameter=stable}"
+                                  Command="{Binding SetCoreChannelCommand}" CommandParameter="stable"
+                                  ToolTip.Tip="使用官方 Mihomo Stable 正式版内核" />
+                          <Button Content="Alpha" Classes="mode-pill" Padding="8,3" FontSize="11"
+                                  IsEnabled="{Binding !IsCoreBusy}"
+                                  Classes.active="{Binding CoreChannel, Converter={StaticResource StrEq}, ConverterParameter=alpha}"
+                                  Command="{Binding SetCoreChannelCommand}" CommandParameter="alpha"
+                                  ToolTip.Tip="使用官方 Mihomo Alpha 预览版内核" />
+                        </StackPanel>
+                      </Border>
+                      <Button Content="{Binding DownloadCoreButtonText}" Classes="sharp-btn" Padding="10,4"
+                              IsEnabled="{Binding !IsDownloadingCore}" Command="{Binding DownloadOfficialCoreCommand}"
+                              ToolTip.Tip="下载或更新所选通道的 Mihomo 内核" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <TextBlock Text="应用更新" FontSize="11.5" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
+                      <Border Classes="segmented-track">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                          <Button Content="正式版" Classes="mode-pill" Padding="8,3" FontSize="11"
+                                  Classes.active="{Binding UpdateChannel, Converter={StaticResource StrEq}, ConverterParameter=release}"
+                                  Command="{Binding SetUpdateChannelCommand}" CommandParameter="release"
+                                  ToolTip.Tip="应用更新通道：GitHub 正式版" />
+                          <Button Content="预览版" Classes="mode-pill" Padding="8,3" FontSize="11"
+                                  Classes.active="{Binding UpdateChannel, Converter={StaticResource StrEq}, ConverterParameter=preview}"
+                                  Command="{Binding SetUpdateChannelCommand}" CommandParameter="preview"
+                                  ToolTip.Tip="应用更新通道：GitHub Preview 预发布版" />
+                        </StackPanel>
+                      </Border>
+                      <Button Content="{Binding UpdateCheckButtonText}" Classes="sharp-btn" Padding="10,4"
+                              IsEnabled="{Binding !IsCheckingUpdate}"
+                              Command="{Binding CheckForUpdateCommand}"
+                              ToolTip.Tip="检查 AsyaWave 新版本" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </StackPanel>
             </Border>
 
             <TextBlock Text="{Binding UpdateStatusText}"
                        IsVisible="{Binding HasUpdateStatus}"
-                       FontSize="11.5" Classes="mono" Foreground="{StaticResource AshBrush}" />
+                       FontSize="11.5" Classes="mono" Foreground="{StaticResource AshBrush}" Margin="2,0,0,0" />
 
             <Border IsVisible="{Binding HasAvailableUpdate}"
-                    Background="#18222B" BorderBrush="{StaticResource TealBrush}" BorderThickness="1" CornerRadius="2" Padding="14,10">
+                    Background="#162226" BorderBrush="{StaticResource TealBrush}" BorderThickness="1" CornerRadius="6" Padding="16,12">
               <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Spacing="3">
                   <TextBlock Text="{Binding AvailableUpdateVersion, StringFormat='发现 AsyaWave 新版本 v{0}'}"
@@ -1160,257 +1297,328 @@
             </Border>
           </StackPanel>
 
-          <!-- Settings Switches -->
+          <!-- Section 1: Network & Interception -->
           <StackPanel>
-            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,14">
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="3">
-                  <TextBlock Text="启动时自动设置 Windows 系统代理" FontSize="14.5" Foreground="{StaticResource BoneBrush}" />
-                  <TextBlock Text="开启后点击「启动代理」会自动写入本机 HTTP/SOCKS 混合代理至系统设置" FontSize="12" Foreground="{StaticResource AshBrush}" />
-                </StackPanel>
-                <ToggleButton Grid.Column="1" Classes="mech-switch" IsChecked="{Binding SystemProxyEnabled}" />
-              </Grid>
-            </Border>
+            <TextBlock Text="网络与接管" Classes="section-title" />
+            <Border Classes="settings-card">
+              <StackPanel>
+                <!-- TUN Virtual NIC -->
+                <Border Classes="settings-row">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="4" Margin="0,0,16,0">
+                      <TextBlock Text="TUN 虚拟网卡" FontSize="14" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" />
+                      <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding CanUseTunWithoutPrompt}">
+                        <Border Classes="status-dot live" />
+                        <TextBlock Text="{Binding TunAuthBadgeText}" FontSize="12" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding NeedsTunAuthorization}">
+                        <Border Classes="status-dot" Background="{StaticResource AmberBrush}" />
+                        <TextBlock Text="{Binding TunAuthBadgeText}" FontSize="12" Foreground="{StaticResource AmberBrush}" VerticalAlignment="Center" />
+                      </StackPanel>
+                      <TextBlock Text="{Binding TunLiveStatusText}" FontSize="11.5"
+                                 Foreground="{StaticResource TealBrush}"
+                                 IsVisible="{Binding IsTunHealthyActive}" />
+                      <TextBlock Text="{Binding TunLiveStatusText}" FontSize="11.5"
+                                 Foreground="{StaticResource DimBrush}"
+                                 IsVisible="{Binding IsTunStatusNeutral}" />
+                      <TextBlock Text="{Binding TunLiveStatusText}" FontSize="11.5"
+                                 Foreground="{StaticResource AmberBrush}"
+                                 IsVisible="{Binding HasTunRuntimeWarning}"
+                                 TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <Border Classes="segmented-track">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                          <Button Content="关闭" Classes="mode-pill" Padding="9,4" FontSize="11.5"
+                                  IsEnabled="{Binding !IsCoreBusy}"
+                                  Classes.active="{Binding TunStack, Converter={StaticResource StrEq}, ConverterParameter=''}"
+                                  Command="{Binding SetTunStackCommand}" CommandParameter=""
+                                  ToolTip.Tip="关闭 TUN 虚拟网卡，切换为仅端口代理模式" />
+                          <Button Content="Mixed" Classes="mode-pill" Padding="9,4" FontSize="11.5"
+                                  IsEnabled="{Binding !IsCoreBusy}"
+                                  Classes.active="{Binding TunStack, Converter={StaticResource StrEq}, ConverterParameter=mixed}"
+                                  Command="{Binding SetTunStackCommand}" CommandParameter="mixed"
+                                  ToolTip.Tip="混合协议栈（推荐）：TCP 走系统栈，UDP/DNS 走 gVisor" />
+                          <Button Content="System" Classes="mode-pill" Padding="9,4" FontSize="11.5"
+                                  IsEnabled="{Binding !IsCoreBusy}"
+                                  Classes.active="{Binding TunStack, Converter={StaticResource StrEq}, ConverterParameter=system}"
+                                  Command="{Binding SetTunStackCommand}" CommandParameter="system"
+                                  ToolTip.Tip="Windows 原生协议栈：吞吐最高" />
+                          <Button Content="gVisor" Classes="mode-pill" Padding="9,4" FontSize="11.5"
+                                  IsEnabled="{Binding !IsCoreBusy}"
+                                  Classes.active="{Binding TunStack, Converter={StaticResource StrEq}, ConverterParameter=gvisor}"
+                                  Command="{Binding SetTunStackCommand}" CommandParameter="gvisor"
+                                  ToolTip.Tip="纯用户态协议栈：兼容性兜底" />
+                        </StackPanel>
+                      </Border>
+                      <Button Content="重新激活" Classes="sharp-btn" Padding="10,5"
+                              IsVisible="{Binding CanRetryTunActivation}"
+                              IsEnabled="{Binding !IsCoreBusy}"
+                              Command="{Binding RetryTunActivationCommand}"
+                              ToolTip.Tip="重启内核以激活 TUN 虚拟网卡" />
+                      <Button Content="授权服务" Classes="sharp-btn" Padding="10,5"
+                              IsVisible="{Binding NeedsTunAuthorization}"
+                              IsEnabled="{Binding !IsAuthorizingService}"
+                              Command="{Binding InstallCoreServiceCommand}"
+                              ToolTip.Tip="安装后台服务，后续开启 TUN 免提权" />
+                      <Button Content="安装服务" Classes="sharp-btn" Padding="10,5"
+                              IsVisible="{Binding CanInstallPersistentService}"
+                              IsEnabled="{Binding !IsAuthorizingService}"
+                              Command="{Binding InstallCoreServiceCommand}"
+                              ToolTip.Tip="安装为开机服务，以后普通用户打开也能直接运行 TUN" />
+                      <Button Content="更新服务" Classes="sharp-btn" Padding="10,5"
+                              IsVisible="{Binding IsServiceOutdated}"
+                              IsEnabled="{Binding !IsAuthorizingService}"
+                              Command="{Binding InstallCoreServiceCommand}"
+                              ToolTip.Tip="升级已安装的 TUN 后台服务" />
+                      <Button Content="卸载服务" Classes="sharp-btn" Padding="10,5"
+                              IsVisible="{Binding IsServiceInstalled}"
+                              IsEnabled="{Binding !IsAuthorizingService}"
+                              Command="{Binding UninstallCoreServiceCommand}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
 
-            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,14">
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="3">
-                  <TextBlock Text="系统代理守护 (Proxy Guard)" FontSize="14.5" Foreground="{StaticResource BoneBrush}" />
-                  <TextBlock Text="每 5 秒检查一次系统代理，若被游戏加速器或其他软件清空/改写则自动恢复（搭配下方进程白名单使用）" FontSize="12" Foreground="{StaticResource AshBrush}" TextWrapping="Wrap" />
-                </StackPanel>
-                <ToggleButton Grid.Column="1" Classes="mech-switch" IsChecked="{Binding SystemProxyGuardEnabled}" />
-              </Grid>
-            </Border>
+                <!-- TUN Strict Route -->
+                <Border Classes="settings-row">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="3" Margin="0,0,16,0">
+                      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <TextBlock Text="TUN 严格路由" FontSize="14" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
+                        <Border Classes="inline-tag" VerticalAlignment="Center">
+                          <TextBlock Text="strict-route" Classes="mono" FontSize="10" Foreground="{StaticResource DimBrush}" />
+                        </Border>
+                      </StackPanel>
+                      <TextBlock Text="防止多网卡 DNS 泄露；若与网游反作弊或虚拟机冲突，请关闭或配合游戏模式" FontSize="12" Foreground="{StaticResource AshBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleButton Grid.Column="1" Classes="mech-switch" IsChecked="{Binding TunStrictRoute}" />
+                  </Grid>
+                </Border>
 
-            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,14">
-              <StackPanel Spacing="8">
-                <Grid ColumnDefinitions="*,Auto">
-                  <StackPanel Spacing="3">
-                    <TextBlock Text="进程直连白名单（仅 TUN 开启时生效）" FontSize="14.5" Foreground="{StaticResource BoneBrush}" />
-                    <TextBlock Text="在 TUN 未暂停时，强制命中进程走 DIRECT 直连而不走代理节点；若玩网游丢包或配合 UU / 雷神 / 奇游加速器，建议优先加入下方「游戏模式」直接暂停 TUN 虚拟网卡" FontSize="12" Foreground="{StaticResource AshBrush}" TextWrapping="Wrap" />
-                  </StackPanel>
-                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <Button Content="扫描进程" Classes="sharp-btn" Padding="10,5" Command="{Binding OpenProcessPickerModalCommand}" ToolTip.Tip="从当前正在运行的进程中勾选" />
-                    <Button Content="常用预设" Classes="sharp-btn" Padding="10,5" Command="{Binding AddCommonAcceleratorsCommand}" ToolTip.Tip="加入常见游戏及加速器进程名" />
-                    <Button Content="应用" Classes="sharp-accent" Padding="10,5" Command="{Binding ApplyBypassProcessesCommand}" />
-                  </StackPanel>
-                </Grid>
-                <TextBox Classes="sharp-input" FontFamily="{StaticResource MonoFont}"
-                         Watermark="例如：League of Legends.exe, S1Game-Win64-Shipping.exe, SGuard64.exe, cs2.exe"
-                         Text="{Binding BypassProcessesText}" />
+                <!-- Windows System Proxy -->
+                <Border Classes="settings-row">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="3" Margin="0,0,16,0">
+                      <TextBlock Text="启动时自动设置系统代理" FontSize="14" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" />
+                      <TextBlock Text="开启代理后自动将本机混合端口写入 Windows 系统代理" FontSize="12" Foreground="{StaticResource AshBrush}" />
+                    </StackPanel>
+                    <ToggleButton Grid.Column="1" Classes="mech-switch" IsChecked="{Binding SystemProxyEnabled}" />
+                  </Grid>
+                </Border>
+
+                <!-- Proxy Guard -->
+                <Border Classes="settings-row">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="3" Margin="0,0,16,0">
+                      <TextBlock Text="系统代理守护" FontSize="14" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" />
+                      <TextBlock Text="每 5 秒检测系统代理，若被其他软件清空或改写则自动恢复" FontSize="12" Foreground="{StaticResource AshBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleButton Grid.Column="1" Classes="mech-switch" IsChecked="{Binding SystemProxyGuardEnabled}" />
+                  </Grid>
+                </Border>
+
+                <!-- Mixed Port -->
+                <Border Classes="settings-row">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="3" Margin="0,0,16,0">
+                      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <TextBlock Text="本地混合端口" FontSize="14" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
+                        <Border Classes="inline-tag" VerticalAlignment="Center">
+                          <TextBlock Text="mixed-port" Classes="mono" FontSize="10" Foreground="{StaticResource DimBrush}" />
+                        </Border>
+                      </StackPanel>
+                      <TextBlock Text="HTTP 与 SOCKS5 统一监听端口" FontSize="12" Foreground="{StaticResource AshBrush}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <Button Content="复制终端命令" Classes="sharp-btn" Padding="10,5" Click="OnCopyProxyEnvClicked" ToolTip.Tip="复制 PowerShell 终端代理环境变量命令" />
+                      <TextBox Classes="sharp-input" FontFamily="{StaticResource MonoFont}" Width="88" TextAlignment="Right" Text="{Binding MixedPort}" KeyDown="OnMixedPortKeyDown" />
+                      <Button Content="应用" Classes="sharp-btn" Padding="12,5" Command="{Binding ApplyMixedPortCommand}" Click="OnApplyMixedPortConfirmedClicked" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+
+                <!-- Allow LAN -->
+                <Border Classes="settings-row">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="3" Margin="0,0,16,0">
+                      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <TextBlock Text="局域网共享" FontSize="14" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
+                        <Border Classes="inline-tag" VerticalAlignment="Center">
+                          <TextBlock Text="allow-lan" Classes="mono" FontSize="10" Foreground="{StaticResource DimBrush}" />
+                        </Border>
+                      </StackPanel>
+                      <TextBlock Text="允许同一局域网下的其他设备通过本机混合端口代理" FontSize="12" Foreground="{StaticResource AshBrush}" />
+                    </StackPanel>
+                    <ToggleButton Grid.Column="1" Classes="mech-switch" IsChecked="{Binding AllowLan}" />
+                  </Grid>
+                </Border>
+
+                <!-- IPv6 -->
+                <Border Classes="settings-row-last">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="3" Margin="0,0,16,0">
+                      <TextBlock Text="IPv6 路由" FontSize="14" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" />
+                      <TextBlock Text="允许内核解析并转发 IPv6 流量" FontSize="12" Foreground="{StaticResource AshBrush}" />
+                    </StackPanel>
+                    <ToggleButton Grid.Column="1" Classes="mech-switch" IsChecked="{Binding Ipv6Enabled}" />
+                  </Grid>
+                </Border>
               </StackPanel>
-            </Border>
-
-            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,14">
-              <StackPanel Spacing="10">
-                <Grid ColumnDefinitions="*,Auto">
-                  <StackPanel Spacing="3">
-                    <TextBlock Text="游戏模式 · 跳过 AsyaWave 虚拟网卡接管 (Auto Game Mode)" FontSize="14.5" Foreground="{StaticResource BoneBrush}" />
-                    <TextBlock Text="{Binding GameModeStatusText}" FontSize="12"
-                               Foreground="{StaticResource TealBrush}"
-                               IsVisible="{Binding IsGameModeActive}"
-                               TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding GameModeStatusText}" FontSize="12"
-                               Foreground="{StaticResource AshBrush}"
-                               IsVisible="{Binding !IsGameModeActive}"
-                               TextWrapping="Wrap" />
-                  </StackPanel>
-                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <Button Content="管理游戏名单" Classes="sharp-accent" Padding="10,5"
-                            Command="{Binding OpenGameModeModalCommand}"
-                            ToolTip.Tip="打开游戏模式面板：查看说明、扫描并勾选跳过 AsyaWave 接管的游戏进程" />
-                    <Button Content="退出游戏模式" Classes="sharp-btn" Padding="10,5"
-                            IsVisible="{Binding IsGameModeActive}"
-                            IsEnabled="{Binding !IsCoreBusy}"
-                            Command="{Binding ExitGameModeManuallyCommand}"
-                            ToolTip.Tip="手动退出当前游戏模式并恢复 TUN（在本次游戏关闭前不再自动切入）" />
-                    <ToggleButton Classes="mech-switch" IsChecked="{Binding AutoGameModeEnabled}" />
-                  </StackPanel>
-                </Grid>
-
-                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding AutoGameModeEnabled}">
-                  <StackPanel Spacing="2">
-                    <TextBlock Text="检测到名单内游戏时自动暂停 TUN 虚拟网卡（保留系统代理）" FontSize="13" Foreground="{StaticResource BoneBrush}" />
-                    <TextBlock Text="名单内游戏将彻底跳过 AsyaWave 虚拟网卡接管，正常走其它游戏加速器（UU / 雷神 / 奇游等）或物理网卡直连，避免 UDP 丢包与腾讯 ACE 反作弊冲突；浏览器仍走系统代理，关闭游戏 15 秒后自动恢复 TUN" FontSize="11.5" Foreground="{StaticResource AshBrush}" TextWrapping="Wrap" />
-                  </StackPanel>
-                  <ToggleButton Grid.Column="1" Classes="mech-switch" IsChecked="{Binding GameModePauseTun}" />
-                </Grid>
-
-                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding AutoGameModeEnabled}">
-                  <TextBox Classes="sharp-input" FontFamily="{StaticResource MonoFont}"
-                           Watermark="例如：S1Game-Win64-Shipping.exe, FateTrigger.exe, LeagueClient.exe, cs2.exe"
-                           Text="{Binding GameModeProcessesText}" />
-                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="8,0,0,0" VerticalAlignment="Center">
-                    <Button Content="恢复默认" Classes="sharp-btn" Padding="10,5" Command="{Binding ResetDefaultGameModeProcessesCommand}" ToolTip.Tip="恢复内置常见网游检测列表" />
-                    <Button Content="应用" Classes="sharp-accent" Padding="10,5" Command="{Binding ApplyGameModeProcessesCommand}" />
-                  </StackPanel>
-                </Grid>
-              </StackPanel>
-            </Border>
-
-            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,14">
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="3">
-                  <TextBlock Text="UWP 应用回环豁免 (Loopback)" FontSize="14.5" Foreground="{StaticResource BoneBrush}" />
-                  <TextBlock Text="{Binding UwpSummaryText}" FontSize="12" Foreground="{StaticResource AshBrush}" />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                  <Button Content="管理豁免" Classes="sharp-btn" Padding="10,5" IsEnabled="{Binding !IsApplyingUwp}" Command="{Binding OpenUwpModalCommand}" />
-                  <Button Content="一键全部豁免" Classes="sharp-accent" Padding="10,5" IsEnabled="{Binding !IsApplyingUwp}" Command="{Binding ExemptAllUwpCommand}" />
-                </StackPanel>
-              </Grid>
-            </Border>
-
-            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,14">
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="3">
-                  <TextBlock Text="本地混合端口 (mixed-port)" FontSize="14.5" Foreground="{StaticResource BoneBrush}" />
-                  <TextBlock Text="HTTP + SOCKS5 统一监听端口" FontSize="12" Foreground="{StaticResource AshBrush}" />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                  <Button Content="复制终端命令" Classes="sharp-btn" Click="OnCopyProxyEnvClicked" ToolTip.Tip="复制 PowerShell 终端代理环境变量命令" />
-                  <TextBox Classes="sharp-input" FontFamily="{StaticResource MonoFont}" Width="92" TextAlignment="Right" Text="{Binding MixedPort}" KeyDown="OnMixedPortKeyDown" />
-                  <Button Content="应用" Classes="sharp-btn" Command="{Binding ApplyMixedPortCommand}" Click="OnApplyMixedPortConfirmedClicked" />
-                </StackPanel>
-              </Grid>
-            </Border>
-
-            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,14">
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="3">
-                  <TextBlock Text="TUN 虚拟网卡全局接管" FontSize="14.5" Foreground="{StaticResource BoneBrush}" />
-                  <TextBlock Text="{Binding TunAuthBadgeText}" FontSize="12"
-                             Foreground="{StaticResource TealBrush}"
-                             IsVisible="{Binding CanUseTunWithoutPrompt}" />
-                  <TextBlock Text="{Binding TunAuthBadgeText}" FontSize="12"
-                             Foreground="{StaticResource AmberBrush}"
-                             IsVisible="{Binding NeedsTunAuthorization}" />
-                  <TextBlock Text="{Binding TunLiveStatusText}" FontSize="11.5"
-                             Foreground="{StaticResource TealBrush}"
-                             IsVisible="{Binding IsTunHealthyActive}" />
-                  <TextBlock Text="{Binding TunLiveStatusText}" FontSize="11.5"
-                             Foreground="{StaticResource AshBrush}"
-                             IsVisible="{Binding IsTunStatusNeutral}" />
-                  <TextBlock Text="{Binding TunLiveStatusText}" FontSize="11.5"
-                             Foreground="{StaticResource AmberBrush}"
-                             IsVisible="{Binding HasTunRuntimeWarning}"
-                             TextWrapping="Wrap" />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                  <Button Content="关闭" Classes="filter-chip" Padding="10,5"
-                          IsEnabled="{Binding !IsCoreBusy}"
-                          Classes.active="{Binding TunStack, Converter={StaticResource StrEq}, ConverterParameter=''}"
-                          Command="{Binding SetTunStackCommand}" CommandParameter=""
-                          ToolTip.Tip="关闭 TUN 虚拟网卡，切换为仅端口代理模式" />
-                  <Button Content="MIXED" Classes="filter-chip" Padding="10,5"
-                          IsEnabled="{Binding !IsCoreBusy}"
-                          Classes.active="{Binding TunStack, Converter={StaticResource StrEq}, ConverterParameter=mixed}"
-                          Command="{Binding SetTunStackCommand}" CommandParameter="mixed"
-                          ToolTip.Tip="混合协议栈（Windows 全局接管推荐）：TCP 走系统栈，UDP/DNS 走用户态 gVisor，兼容性与稳定性最佳" />
-                  <Button Content="SYSTEM" Classes="filter-chip" Padding="10,5"
-                          IsEnabled="{Binding !IsCoreBusy}"
-                          Classes.active="{Binding TunStack, Converter={StaticResource StrEq}, ConverterParameter=system}"
-                          Command="{Binding SetTunStackCommand}" CommandParameter="system"
-                          ToolTip.Tip="Windows 原生协议栈：TCP/UDP 均走系统栈、吞吐最高，但在部分多网卡/虚拟化环境下可能出现个别软件漏接" />
-                  <Button Content="GVISOR" Classes="filter-chip" Padding="10,5"
-                          IsEnabled="{Binding !IsCoreBusy}"
-                          Classes.active="{Binding TunStack, Converter={StaticResource StrEq}, ConverterParameter=gvisor}"
-                          Command="{Binding SetTunStackCommand}" CommandParameter="gvisor"
-                          ToolTip.Tip="纯用户态网络协议栈（兼容性兜底）：TCP/UDP 均走用户态 gVisor，大带宽吞吐略低，适合疑难兼容场景" />
-                  <Button Content="重新激活" Classes="sharp-accent" Padding="10,5" Margin="6,0,0,0"
-                          IsVisible="{Binding CanRetryTunActivation}"
-                          IsEnabled="{Binding !IsCoreBusy}"
-                          Command="{Binding RetryTunActivationCommand}"
-                          ToolTip.Tip="重新重启内核以激活 TUN 虚拟网卡（无需重新授权）" />
-                  <Button Content="授权服务" Classes="sharp-accent" Padding="10,5" Margin="6,0,0,0"
-                          IsVisible="{Binding NeedsTunAuthorization}"
-                          IsEnabled="{Binding !IsAuthorizingService}"
-                          Command="{Binding InstallCoreServiceCommand}"
-                          ToolTip.Tip="安装后台服务：授权一次后，后续打开软件开启 TUN 无需再手动提权" />
-                  <Button Content="安装持久服务" Classes="sharp-btn" Padding="10,5" Margin="6,0,0,0"
-                          IsVisible="{Binding CanInstallPersistentService}"
-                          IsEnabled="{Binding !IsAuthorizingService}"
-                          Command="{Binding InstallCoreServiceCommand}"
-                          ToolTip.Tip="安装为开机服务，以后普通用户打开也能直接运行 TUN" />
-                  <Button Content="更新服务" Classes="sharp-accent" Padding="10,5" Margin="6,0,0,0"
-                          IsVisible="{Binding IsServiceOutdated}"
-                          IsEnabled="{Binding !IsAuthorizingService}"
-                          Command="{Binding InstallCoreServiceCommand}"
-                          ToolTip.Tip="升级已安装的 TUN 后台服务以修复卡顿和连接稳定性" />
-                  <Button Content="卸载服务" Classes="sharp-btn" Padding="10,5" Margin="6,0,0,0"
-                          IsVisible="{Binding IsServiceInstalled}"
-                          IsEnabled="{Binding !IsAuthorizingService}"
-                          Command="{Binding UninstallCoreServiceCommand}" />
-                </StackPanel>
-              </Grid>
-            </Border>
-
-            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,14">
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="3">
-                  <TextBlock Text="TUN 严格路由 (strict-route)" FontSize="14.5" Foreground="{StaticResource BoneBrush}" />
-                  <TextBlock Text="防止多网卡 DNS 泄露，有助于接管忽略系统代理的应用；但可能与 LOL / 腾讯 ACE 反作弊或虚拟机冲突，建议搭配上方「游戏模式自动检测」或保持关闭" FontSize="12" Foreground="{StaticResource AshBrush}" TextWrapping="Wrap" />
-                </StackPanel>
-                <ToggleButton Grid.Column="1" Classes="mech-switch" IsChecked="{Binding TunStrictRoute}" />
-              </Grid>
-            </Border>
-
-            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,14">
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="3">
-                  <TextBlock Text="关闭窗口时最小化到系统托盘" FontSize="14.5" Foreground="{StaticResource BoneBrush}" />
-                  <TextBlock Text="点击右上角 × 时隐藏至系统托盘继续后台运行，可在托盘菜单彻底退出" FontSize="12" Foreground="{StaticResource AshBrush}" />
-                </StackPanel>
-                <ToggleButton Grid.Column="1" Classes="mech-switch" IsChecked="{Binding CloseToTray}" />
-              </Grid>
-            </Border>
-
-            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,14">
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="3">
-                  <TextBlock Text="开机自启动（静默启动至托盘）" FontSize="14.5" Foreground="{StaticResource BoneBrush}" />
-                  <TextBlock Text="随 Windows 登录自动在后台托盘启动，不打扰桌面" FontSize="12" Foreground="{StaticResource AshBrush}" />
-                </StackPanel>
-                <ToggleButton Grid.Column="1" Classes="mech-switch" IsChecked="{Binding AutoStartOnBoot}" />
-              </Grid>
-            </Border>
-
-            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,14">
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="3">
-                  <TextBlock Text="打开软件时自动启动代理" FontSize="14.5" Foreground="{StaticResource BoneBrush}" />
-                  <TextBlock Text="配合开机自启与服务授权，开机即无感接管网络" FontSize="12" Foreground="{StaticResource AshBrush}" />
-                </StackPanel>
-                <ToggleButton Grid.Column="1" Classes="mech-switch" IsChecked="{Binding AutoStartProxy}" />
-              </Grid>
-            </Border>
-
-            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,14">
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="局域网共享 (allow-lan)" FontSize="14.5" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
-                <ToggleButton Grid.Column="1" Classes="mech-switch" IsChecked="{Binding AllowLan}" />
-              </Grid>
-            </Border>
-
-            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,14">
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="IPv6 路由支持" FontSize="14.5" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
-                <ToggleButton Grid.Column="1" Classes="mech-switch" IsChecked="{Binding Ipv6Enabled}" />
-              </Grid>
             </Border>
           </StackPanel>
 
-          <!-- Saved Subscriptions -->
-          <StackPanel Spacing="10">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="订阅源管理（指纹增量同步，不破坏手工策略组与链式编排）" FontSize="13" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
-              <Button Grid.Column="1" Content="+ 导入订阅" Classes="sharp-btn" Command="{Binding OpenImportModalCommand}" />
+          <!-- Section 2: Game Mode & App Compatibility -->
+          <StackPanel>
+            <TextBlock Text="游戏与应用兼容" Classes="section-title" />
+            <Border Classes="settings-card">
+              <StackPanel>
+                <!-- Auto Game Mode -->
+                <Border Classes="settings-row">
+                  <StackPanel Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <StackPanel Spacing="3" Margin="0,0,16,0">
+                        <TextBlock Text="游戏模式" FontSize="14" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" />
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding IsGameModeActive}">
+                          <Border Classes="status-dot live" />
+                          <TextBlock Text="{Binding GameModeStatusText}" FontSize="12" Foreground="{StaticResource TealBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding GameModeStatusText}" FontSize="12"
+                                   Foreground="{StaticResource AshBrush}"
+                                   IsVisible="{Binding !IsGameModeActive}"
+                                   TextWrapping="Wrap" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button Content="管理名单" Classes="sharp-btn" Padding="10,5"
+                                Command="{Binding OpenGameModeModalCommand}"
+                                ToolTip.Tip="查看说明、扫描并勾选跳过虚拟网卡接管的游戏进程" />
+                        <Button Content="退出游戏模式" Classes="sharp-btn" Padding="10,5"
+                                IsVisible="{Binding IsGameModeActive}"
+                                IsEnabled="{Binding !IsCoreBusy}"
+                                Command="{Binding ExitGameModeManuallyCommand}"
+                                ToolTip.Tip="手动退出当前游戏模式并恢复 TUN" />
+                        <ToggleButton Classes="mech-switch" IsChecked="{Binding AutoGameModeEnabled}" />
+                      </StackPanel>
+                    </Grid>
+
+                    <!-- Inset Game Mode Sub-Settings -->
+                    <Border IsVisible="{Binding AutoGameModeEnabled}"
+                            Background="{StaticResource InkBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="14,12">
+                      <StackPanel Spacing="10">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <StackPanel Spacing="2" Margin="0,0,16,0">
+                            <TextBlock Text="检测到名单内游戏时暂停 TUN" FontSize="13" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" />
+                            <TextBlock Text="保留系统代理供浏览器使用，游戏走物理网卡或其他加速器，退出 15 秒后自动恢复 TUN" FontSize="11.5" Foreground="{StaticResource AshBrush}" TextWrapping="Wrap" />
+                          </StackPanel>
+                          <ToggleButton Grid.Column="1" Classes="mech-switch" IsChecked="{Binding GameModePauseTun}" />
+                        </Grid>
+
+                        <Grid ColumnDefinitions="*,Auto">
+                          <TextBox Classes="sharp-input" FontFamily="{StaticResource MonoFont}"
+                                   Watermark="例如：S1Game-Win64-Shipping.exe, FateTrigger.exe, LeagueClient.exe, cs2.exe"
+                                   Text="{Binding GameModeProcessesText}" />
+                          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="8,0,0,0" VerticalAlignment="Center">
+                            <Button Content="恢复默认" Classes="sharp-btn" Padding="10,5" Command="{Binding ResetDefaultGameModeProcessesCommand}" ToolTip.Tip="恢复内置常见网游检测列表" />
+                            <Button Content="应用" Classes="sharp-btn" Padding="12,5" Command="{Binding ApplyGameModeProcessesCommand}" />
+                          </StackPanel>
+                        </Grid>
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+                </Border>
+
+                <!-- Process Direct Bypass Whitelist -->
+                <Border Classes="settings-row">
+                  <StackPanel Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <StackPanel Spacing="3" Margin="0,0,16,0">
+                        <TextBlock Text="进程直连白名单" FontSize="14" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" />
+                        <TextBlock Text="TUN 运行时强制以下进程直连，不经过代理节点" FontSize="12" Foreground="{StaticResource AshBrush}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Button Content="扫描进程" Classes="sharp-btn" Padding="10,5" Command="{Binding OpenProcessPickerModalCommand}" ToolTip.Tip="从当前运行的进程中勾选" />
+                        <Button Content="常用预设" Classes="sharp-btn" Padding="10,5" Command="{Binding AddCommonAcceleratorsCommand}" ToolTip.Tip="加入常见游戏及加速器进程名" />
+                        <Button Content="应用" Classes="sharp-btn" Padding="12,5" Command="{Binding ApplyBypassProcessesCommand}" />
+                      </StackPanel>
+                    </Grid>
+                    <TextBox Classes="sharp-input" FontFamily="{StaticResource MonoFont}"
+                             Watermark="例如：League of Legends.exe, S1Game-Win64-Shipping.exe, SGuard64.exe, cs2.exe"
+                             Text="{Binding BypassProcessesText}" />
+                  </StackPanel>
+                </Border>
+
+                <!-- UWP Loopback Exemption -->
+                <Border Classes="settings-row-last">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="3" Margin="0,0,16,0">
+                      <TextBlock Text="UWP 应用回环豁免" FontSize="14" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" />
+                      <TextBlock Text="{Binding UwpSummaryText}" FontSize="12" Foreground="{StaticResource AshBrush}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <Button Content="管理豁免" Classes="sharp-btn" Padding="10,5" IsEnabled="{Binding !IsApplyingUwp}" Command="{Binding OpenUwpModalCommand}" />
+                      <Button Content="全部豁免" Classes="sharp-btn" Padding="10,5" IsEnabled="{Binding !IsApplyingUwp}" Command="{Binding ExemptAllUwpCommand}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- Section 3: App & Startup -->
+          <StackPanel>
+            <TextBlock Text="应用与启动" Classes="section-title" />
+            <Border Classes="settings-card">
+              <StackPanel>
+                <Border Classes="settings-row">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="3" Margin="0,0,16,0">
+                      <TextBlock Text="关闭窗口时最小化到托盘" FontSize="14" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" />
+                      <TextBlock Text="点击窗口关闭按钮后隐藏至系统托盘继续后台运行，可在托盘菜单退出" FontSize="12" Foreground="{StaticResource AshBrush}" />
+                    </StackPanel>
+                    <ToggleButton Grid.Column="1" Classes="mech-switch" IsChecked="{Binding CloseToTray}" />
+                  </Grid>
+                </Border>
+
+                <Border Classes="settings-row">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="3" Margin="0,0,16,0">
+                      <TextBlock Text="开机静默自启动" FontSize="14" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" />
+                      <TextBlock Text="随 Windows 登录自动启动至系统托盘，不弹出主窗口" FontSize="12" Foreground="{StaticResource AshBrush}" />
+                    </StackPanel>
+                    <ToggleButton Grid.Column="1" Classes="mech-switch" IsChecked="{Binding AutoStartOnBoot}" />
+                  </Grid>
+                </Border>
+
+                <Border Classes="settings-row-last">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="3" Margin="0,0,16,0">
+                      <TextBlock Text="启动软件时自动开启代理" FontSize="14" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" />
+                      <TextBlock Text="配合开机自启与后台服务授权，开机后自动接管网络" FontSize="12" Foreground="{StaticResource AshBrush}" />
+                    </StackPanel>
+                    <ToggleButton Grid.Column="1" Classes="mech-switch" IsChecked="{Binding AutoStartProxy}" />
+                  </Grid>
+                </Border>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- Section 4: Subscriptions -->
+          <StackPanel>
+            <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+              <TextBlock Text="订阅源管理" Classes="section-title" Margin="2,0,0,0" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Classes="sharp-btn" Padding="10,4" Command="{Binding OpenImportModalCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                  <Path Data="{StaticResource IconPlus}" Classes="ui-icon ui-icon-xs" />
+                  <TextBlock Text="导入订阅" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
             </Grid>
-            <TextBlock Text="暂无订阅源 · 可在「代理」页节点列表下方导入或按 Ctrl+K" IsVisible="{Binding !Subscriptions.Count}" FontSize="12" Foreground="{StaticResource DimBrush}" />
-            <ItemsControl ItemsSource="{Binding Subscriptions}">
+            <Border Classes="settings-card" Padding="20,16" IsVisible="{Binding !Subscriptions.Count}">
+              <TextBlock Text="暂无订阅源 · 可点击右上角导入，或在任意页面按 Ctrl+K 快速导入" FontSize="12" Foreground="{StaticResource DimBrush}" />
+            </Border>
+            <ItemsControl ItemsSource="{Binding Subscriptions}" IsVisible="{Binding Subscriptions.Count}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:SubscriptionItemViewModel">
-                  <Border Classes="blade" Margin="0,0,0,6" Padding="14,10">
+                  <Border Classes="blade" Margin="0,0,0,6" Padding="16,12">
                     <Grid ColumnDefinitions="*,Auto">
                       <StackPanel Spacing="2">
                         <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" />
@@ -1423,12 +1631,14 @@
                                 IsEnabled="{Binding !IsSyncing}"
                                 Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).SyncSubscriptionCommand}" CommandParameter="{Binding Id}">
                           <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                            <TextBlock Text="↻" Classes="mono spin-icon" Classes.spinning="{Binding IsSyncing}" VerticalAlignment="Center" />
+                            <Path Data="{StaticResource IconRefresh}" Classes="ui-icon ui-icon-xs spin-icon" Classes.spinning="{Binding IsSyncing}" />
                             <TextBlock Text="{Binding SyncButtonText}" VerticalAlignment="Center" />
                           </StackPanel>
                         </Button>
-                        <Button Content="×" Classes="ghost-btn ghost-danger"
-                                Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).DeleteSubscriptionCommand}" CommandParameter="{Binding Id}" />
+                        <Button Classes="ghost-btn ghost-danger" ToolTip.Tip="删除订阅"
+                                Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).DeleteSubscriptionCommand}" CommandParameter="{Binding Id}">
+                          <Path Data="{StaticResource IconClose}" Classes="ui-icon ui-icon-xs" />
+                        </Button>
                       </StackPanel>
                     </Grid>
                   </Border>
@@ -1437,39 +1647,41 @@
             </ItemsControl>
           </StackPanel>
 
-          <!-- Live Core Logs -->
-          <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="内核运行日志（可框选复制）" FontSize="13" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                <Button Content="打开数据目录" Classes="sharp-btn" Padding="10,4" Command="{Binding OpenDataDirectoryCommand}" />
-                <Button Content="清空日志" Classes="sharp-btn" Padding="10,4" Command="{Binding ClearCoreLogsCommand}" Click="OnClearLogsConfirmedClicked" />
-              </StackPanel>
-            </Grid>
-            <Border Background="#141922" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="2" Padding="14">
-              <ScrollViewer MaxHeight="160">
-                <SelectableTextBlock Text="{Binding CoreLogsText}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource AshBrush}" TextWrapping="Wrap" />
-              </ScrollViewer>
-            </Border>
-          </StackPanel>
-
-          <!-- Compiled Runtime YAML Inspector -->
-          <StackPanel Spacing="8">
-            <Border BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="0,0,0,1" Padding="0,8">
-              <Grid ColumnDefinitions="*,Auto">
-                <Button Classes="ghost-btn" Padding="0" HorizontalAlignment="Left" Command="{Binding ToggleYamlPreviewCommand}">
-                  <TextBlock Text="自动编译配置 runtime.yaml（含链式代理展开）" FontSize="13" Foreground="{StaticResource AmberBrush}" />
-                </Button>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
-                  <Button Content="复制 YAML" Classes="sharp-btn" Padding="10,4" Click="OnCopyYamlClicked" />
-                  <Button Content="展开 / 收起" Classes="ghost-btn" Command="{Binding ToggleYamlPreviewCommand}" />
+          <!-- Section 5: Diagnostics & Compiled YAML -->
+          <StackPanel Spacing="12">
+            <StackPanel>
+              <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                <TextBlock Text="内核运行日志" Classes="section-title" Margin="2,0,0,0" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                  <Button Content="打开数据目录" Classes="sharp-btn" Padding="10,4" Command="{Binding OpenDataDirectoryCommand}" />
+                  <Button Content="清空日志" Classes="sharp-btn" Padding="10,4" Command="{Binding ClearCoreLogsCommand}" Click="OnClearLogsConfirmedClicked" />
                 </StackPanel>
               </Grid>
-            </Border>
-            <Border IsVisible="{Binding YamlExpanded}" Background="#141922" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="2" Padding="14">
-              <ScrollViewer MaxHeight="340">
-                <SelectableTextBlock Text="{Binding CompiledYaml}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="#B5BFCE" TextWrapping="NoWrap" />
-              </ScrollViewer>
+              <Border Classes="settings-card" Background="{StaticResource InkBrush}" Padding="16,12">
+                <ScrollViewer MaxHeight="160">
+                  <SelectableTextBlock Text="{Binding CoreLogsText}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource AshBrush}" TextWrapping="Wrap" />
+                </ScrollViewer>
+              </Border>
+            </StackPanel>
+
+            <Border Classes="settings-card">
+              <StackPanel>
+                <Grid ColumnDefinitions="*,Auto" Margin="16,10">
+                  <Button Classes="ghost-btn" Padding="4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding ToggleYamlPreviewCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <Path Data="{StaticResource IconChevronRight}" Classes="ui-icon ui-icon-xs chevron-glyph" Classes.expanded="{Binding YamlExpanded}" />
+                      <TextBlock Text="runtime.yaml 编译配置" FontSize="13.5" FontWeight="Medium" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
+                      <TextBlock Text="含链式代理展开" FontSize="11.5" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                  <Button Grid.Column="1" Content="复制 YAML" Classes="sharp-btn" Padding="10,4" Margin="8,0,0,0" Click="OnCopyYamlClicked" VerticalAlignment="Center" />
+                </Grid>
+                <Border IsVisible="{Binding YamlExpanded}" Background="{StaticResource InkBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" CornerRadius="0,0,5,5" Padding="16,12">
+                  <ScrollViewer MaxHeight="340">
+                    <SelectableTextBlock Text="{Binding CompiledYaml}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="#B5BFCE" TextWrapping="NoWrap" />
+                  </ScrollViewer>
+                </Border>
+              </StackPanel>
             </Border>
           </StackPanel>
         </StackPanel>
@@ -1481,14 +1693,20 @@
     <!-- ══════════════════════════════════════════════════════════════ -->
     <Grid VerticalAlignment="Top" Height="36" Background="Transparent" PointerPressed="OnTitleBarPointerPressed" ZIndex="45">
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,8,0">
-        <Button Content="─" Classes="win-btn" Click="OnMinimizeClicked" ToolTip.Tip="最小化" />
-        <Button Content="□" Classes="win-btn" Click="OnMaximizeClicked" ToolTip.Tip="最大化 / 还原" />
-        <Button Content="×" Classes="win-btn win-close" Click="OnCloseClicked" ToolTip.Tip="关闭（最小化到托盘）" />
+        <Button Classes="win-btn" Click="OnMinimizeClicked" ToolTip.Tip="最小化">
+          <Path Data="{StaticResource IconMinimize}" Classes="ui-icon ui-icon-xs" />
+        </Button>
+        <Button Classes="win-btn" Click="OnMaximizeClicked" ToolTip.Tip="最大化 / 还原">
+          <Path Data="{StaticResource IconMaximize}" Classes="ui-icon ui-icon-xs" />
+        </Button>
+        <Button Classes="win-btn win-close" Click="OnCloseClicked" ToolTip.Tip="关闭（最小化到托盘）">
+          <Path Data="{StaticResource IconClose}" Classes="ui-icon ui-icon-xs" />
+        </Button>
       </StackPanel>
     </Grid>
 
     <!-- ══════════════════════════════════════════════════════════════ -->
-    <!-- FLOATING BOTTOM NAVIGATION DOCK (PURE 4-TAB SWITCHER)          -->
+    <!-- FLOATING BOTTOM NAVIGATION DOCK (5-TAB VECTOR ICON SWITCHER)   -->
     <!-- ══════════════════════════════════════════════════════════════ -->
     <Border HorizontalAlignment="Center"
             VerticalAlignment="Bottom"
@@ -1497,19 +1715,19 @@
             Background="#EC151A23"
             BorderBrush="{StaticResource LineStrongBrush}"
             BorderThickness="1"
-            CornerRadius="3"
+            CornerRadius="6"
             BoxShadow="0 12 32 0 #77000000"
             Padding="5">
       <Grid>
         <Border Name="DockSlider"
                 Width="96"
                 Height="34"
-                CornerRadius="2"
+                CornerRadius="4"
                 HorizontalAlignment="Left"
                 VerticalAlignment="Center"
                 Background="{StaticResource ElevatedBrush}"
-                BorderBrush="{StaticResource SignalBrush}"
-                BorderThickness="0,0,0,2"
+                BorderBrush="{StaticResource LineStrongBrush}"
+                BorderThickness="1"
                 RenderTransform="translateX(0px)">
           <Border.Transitions>
             <Transitions>
@@ -1522,40 +1740,40 @@
           <Button Classes="dock-btn"
                   Classes.active="{Binding ActiveTabIndex, Converter={StaticResource IntEq}, ConverterParameter=0}"
                   Command="{Binding SwitchTabCommand}" CommandParameter="0">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <TextBlock Text="01" Classes="mono" FontSize="10.5" Opacity="0.65" VerticalAlignment="Center" />
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Path Data="{StaticResource IconGlobe}" Classes="ui-icon ui-icon-sm" />
               <TextBlock Text="概览" FontSize="12.5" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
           <Button Classes="dock-btn"
                   Classes.active="{Binding ActiveTabIndex, Converter={StaticResource IntEq}, ConverterParameter=1}"
                   Command="{Binding SwitchTabCommand}" CommandParameter="1">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <TextBlock Text="02" Classes="mono" FontSize="10.5" Opacity="0.65" VerticalAlignment="Center" />
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Path Data="{StaticResource IconLayers}" Classes="ui-icon ui-icon-sm" />
               <TextBlock Text="代理" FontSize="12.5" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
           <Button Classes="dock-btn"
                   Classes.active="{Binding ActiveTabIndex, Converter={StaticResource IntEq}, ConverterParameter=2}"
                   Command="{Binding SwitchTabCommand}" CommandParameter="2">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <TextBlock Text="03" Classes="mono" FontSize="10.5" Opacity="0.65" VerticalAlignment="Center" />
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Path Data="{StaticResource IconSplit}" Classes="ui-icon ui-icon-sm" />
               <TextBlock Text="规则" FontSize="12.5" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
           <Button Classes="dock-btn"
                   Classes.active="{Binding ActiveTabIndex, Converter={StaticResource IntEq}, ConverterParameter=3}"
                   Command="{Binding SwitchTabCommand}" CommandParameter="3">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <TextBlock Text="04" Classes="mono" FontSize="10.5" Opacity="0.65" VerticalAlignment="Center" />
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Path Data="{StaticResource IconActivity}" Classes="ui-icon ui-icon-sm" />
               <TextBlock Text="连接" FontSize="12.5" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
           <Button Classes="dock-btn"
                   Classes.active="{Binding ActiveTabIndex, Converter={StaticResource IntEq}, ConverterParameter=4}"
                   Command="{Binding SwitchTabCommand}" CommandParameter="4">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <TextBlock Text="05" Classes="mono" FontSize="10.5" Opacity="0.65" VerticalAlignment="Center" />
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Path Data="{StaticResource IconSliders}" Classes="ui-icon ui-icon-sm" />
               <TextBlock Text="系统" FontSize="12.5" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
@@ -1571,7 +1789,7 @@
         <Border Name="DragGhostCard" Classes="drag-ghost">
           <StackPanel Spacing="4">
             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-              <Border Name="DragGhostAccentBar" Width="3" Height="18" Background="{StaticResource SignalBrush}" />
+              <Border Name="DragGhostAccentBar" Classes="status-dot" Background="{StaticResource SignalBrush}" />
               <Border Classes="inline-tag" VerticalAlignment="Center">
                 <TextBlock Name="DragGhostBadge" Classes="mono" FontSize="10" FontWeight="Bold" Foreground="{StaticResource AmberBrush}" />
               </Border>
@@ -1603,7 +1821,7 @@
             BorderThickness="1"
             Padding="16,8">
       <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-        <Border Width="7" Height="7" Background="{Binding ToastAccentHex, Converter={StaticResource HexBrush}}" />
+        <Border Classes="status-dot" Background="{Binding ToastAccentHex, Converter={StaticResource HexBrush}}" />
         <TextBlock Text="{Binding ToastMessage}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource BoneBrightBrush}" />
       </StackPanel>
     </Border>
@@ -1618,7 +1836,9 @@
         <StackPanel Spacing="14">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Text="导入节点 / 订阅 / 规则集" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
-            <Button Grid.Column="1" Content="ESC" Classes="ghost-btn" Command="{Binding CloseAllModalsCommand}" />
+            <Button Grid.Column="1" Classes="ghost-btn" Padding="6,4" ToolTip.Tip="关闭 (Esc)" Command="{Binding CloseAllModalsCommand}">
+              <Path Data="{StaticResource IconClose}" Classes="ui-icon ui-icon-xs" />
+            </Button>
           </Grid>
 
           <TextBox Classes="sharp-input"
@@ -1661,7 +1881,9 @@
         <StackPanel Spacing="12">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Text="{Binding NodeModalTitle}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
-            <Button Grid.Column="1" Content="ESC" Classes="ghost-btn" Command="{Binding CloseAllModalsCommand}" />
+            <Button Grid.Column="1" Classes="ghost-btn" Padding="6,4" ToolTip.Tip="关闭 (Esc)" Command="{Binding CloseAllModalsCommand}">
+              <Path Data="{StaticResource IconClose}" Classes="ui-icon ui-icon-xs" />
+            </Button>
           </Grid>
 
           <Grid ColumnDefinitions="*,140" RowDefinitions="Auto,Auto">
@@ -1729,7 +1951,9 @@
         <StackPanel Spacing="14">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Text="{Binding GroupModalTitle}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
-            <Button Grid.Column="1" Content="ESC" Classes="ghost-btn" Command="{Binding CloseAllModalsCommand}" />
+            <Button Grid.Column="1" Classes="ghost-btn" Padding="6,4" ToolTip.Tip="关闭 (Esc)" Command="{Binding CloseAllModalsCommand}">
+              <Path Data="{StaticResource IconClose}" Classes="ui-icon ui-icon-xs" />
+            </Button>
           </Grid>
 
           <StackPanel Spacing="4">
@@ -1778,7 +2002,9 @@
           <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,12">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Text="{Binding MemberPickerTitle}" FontSize="15.5" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
-              <Button Grid.Column="1" Content="ESC" Classes="ghost-btn" Command="{Binding CloseAllModalsCommand}" />
+              <Button Grid.Column="1" Classes="ghost-btn" Padding="6,4" ToolTip.Tip="关闭 (Esc)" Command="{Binding CloseAllModalsCommand}">
+              <Path Data="{StaticResource IconClose}" Classes="ui-icon ui-icon-xs" />
+            </Button>
             </Grid>
             <TextBlock Text="{Binding MemberPickerSubtitle}" FontSize="12" Foreground="{StaticResource AshBrush}" />
           </StackPanel>
@@ -1819,10 +2045,12 @@
         <StackPanel Spacing="12">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Text="{Binding RuleModalTitle}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
-            <Button Grid.Column="1" Content="ESC" Classes="ghost-btn" Command="{Binding CloseAllModalsCommand}" />
+            <Button Grid.Column="1" Classes="ghost-btn" Padding="6,4" ToolTip.Tip="关闭 (Esc)" Command="{Binding CloseAllModalsCommand}">
+              <Path Data="{StaticResource IconClose}" Classes="ui-icon ui-icon-xs" />
+            </Button>
           </Grid>
 
-          <Border IsVisible="{Binding !CanEditRuleMatcher}" Background="#1AF5BE86" BorderBrush="{StaticResource AmberBrush}" BorderThickness="2,0,0,0" Padding="12,8">
+          <Border IsVisible="{Binding !CanEditRuleMatcher}" Background="#18D9AB73" BorderBrush="#4CD9AB73" BorderThickness="1" CornerRadius="4" Padding="12,8">
             <TextBlock Text="{Binding ReadOnlyRuleSummary}" FontSize="12" Foreground="{StaticResource AmberBrush}" TextWrapping="Wrap" />
           </Border>
 
@@ -1835,7 +2063,7 @@
             <TextBlock Text="匹配内容 (域名 / IP-CIDR / 进程名 / GEO 代码)" Classes="micro-label" />
             <Grid ColumnDefinitions="*,Auto">
               <TextBox Classes="sharp-input" FontFamily="{StaticResource MonoFont}" Text="{Binding RuleFormValue}" Watermark="{Binding RuleFormValueWatermark}" />
-              <Button Name="RuleProcessPickerButton" Grid.Column="1" Content="选择进程 ▾" Classes="sharp-btn"
+              <Button Name="RuleProcessPickerButton" Grid.Column="1" Content="选择进程" Classes="sharp-btn"
                       Margin="6,0,0,0" Padding="12,0" VerticalAlignment="Stretch" VerticalContentAlignment="Center"
                       IsVisible="{Binding IsRuleFormProcessName}"
                       ToolTip.Tip="从当前运行的进程（游戏 / 应用 .exe）中选择">
@@ -1912,7 +2140,9 @@
               <TextBlock Text="导入在线规则集" FontSize="15.5" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
               <TextBlock Text="内置 6 大主流开源规则库分栏多选，或切换至「自定义 URL」单独导入第三方链接" FontSize="12" Foreground="{StaticResource AshBrush}" />
             </StackPanel>
-            <Button Grid.Column="1" Content="ESC" Classes="ghost-btn" Command="{Binding CloseAllModalsCommand}" />
+            <Button Grid.Column="1" Classes="ghost-btn" Padding="6,4" ToolTip.Tip="关闭 (Esc)" Command="{Binding CloseAllModalsCommand}">
+              <Path Data="{StaticResource IconClose}" Classes="ui-icon ui-icon-xs" />
+            </Button>
           </Grid>
 
           <!-- SOURCE TAB STRIP (6 BUILT-IN SOURCES + DEDICATED CUSTOM URL TAB) -->
@@ -1946,7 +2176,7 @@
             <!-- BUILT-IN CATALOG VIEW -->
             <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsOnlineBuiltInTab}">
               <Grid Grid.Row="0" ColumnDefinitions="*,220" Margin="0,0,0,10">
-                <Border Background="#141922" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="2" Padding="10,6" Margin="0,0,8,0">
+                <Border Background="#141922" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="10,6" Margin="0,0,8,0">
                   <TextBlock Text="{Binding OnlinePresetSourceDescription}" FontSize="11.5" Foreground="{StaticResource AshBrush}"
                              VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 </Border>
@@ -1979,13 +2209,10 @@
 
             <!-- THIRD-PARTY / CUSTOM URL VIEW -->
             <Border IsVisible="{Binding IsOnlineCustomTab}" Background="#141922" BorderBrush="{StaticResource LineBrush}"
-                    BorderThickness="1" CornerRadius="2" Padding="20">
+                    BorderThickness="1" CornerRadius="4" Padding="20">
               <StackPanel Spacing="16">
                 <StackPanel Spacing="4">
-                  <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <Border Width="3" Height="15" Background="{StaticResource AmberBrush}" />
-                    <TextBlock Text="添加第三方 / 他人分享的规则集" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
-                  </StackPanel>
+                  <TextBlock Text="添加第三方 / 他人分享的规则集" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
                   <TextBlock Text="填写任意公开可访问的在线规则集链接（支持 .mrs 二进制、.list 文本与 .yaml Clash 格式），可与内置库勾选一并导入。"
                              FontSize="12" Foreground="{StaticResource AshBrush}" TextWrapping="Wrap" />
                 </StackPanel>
@@ -2011,7 +2238,7 @@
                   </StackPanel>
                 </Grid>
 
-                <Border Background="#111620" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="2" Padding="12,10">
+                <Border Background="#111620" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="12,10">
                   <StackPanel Spacing="8">
                     <Grid ColumnDefinitions="*,Auto">
                       <TextBlock Text="快捷填入热门独立规则集" FontSize="11.5" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
@@ -2064,7 +2291,9 @@
         <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
           <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
             <TextBlock Text="批量添加离线 GEOSITE / GEOIP" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
-            <Button Grid.Column="1" Content="ESC" Classes="ghost-btn" Command="{Binding CloseAllModalsCommand}" />
+            <Button Grid.Column="1" Classes="ghost-btn" Padding="6,4" ToolTip.Tip="关闭 (Esc)" Command="{Binding CloseAllModalsCommand}">
+              <Path Data="{StaticResource IconClose}" Classes="ui-icon ui-icon-xs" />
+            </Button>
           </Grid>
 
           <WrapPanel Grid.Row="1" Margin="0,0,0,10">
@@ -2134,7 +2363,9 @@
         <Grid RowDefinitions="Auto,*,Auto">
           <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
             <TextBlock Text="{Binding ExistingRulePickerTitle}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
-            <Button Grid.Column="1" Content="ESC" Classes="ghost-btn" Command="{Binding CloseAllModalsCommand}" />
+            <Button Grid.Column="1" Classes="ghost-btn" Padding="6,4" ToolTip.Tip="关闭 (Esc)" Command="{Binding CloseAllModalsCommand}">
+              <Path Data="{StaticResource IconClose}" Classes="ui-icon ui-icon-xs" />
+            </Button>
           </Grid>
 
           <ScrollViewer Grid.Row="1">
@@ -2171,7 +2402,9 @@
         <Grid RowDefinitions="Auto,*">
           <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
             <TextBlock Text="选择全局出口 (GLOBAL)" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
-            <Button Grid.Column="1" Content="ESC" Classes="ghost-btn" Command="{Binding CloseAllModalsCommand}" />
+            <Button Grid.Column="1" Classes="ghost-btn" Padding="6,4" ToolTip.Tip="关闭 (Esc)" Command="{Binding CloseAllModalsCommand}">
+              <Path Data="{StaticResource IconClose}" Classes="ui-icon ui-icon-xs" />
+            </Button>
           </Grid>
           <ScrollViewer Grid.Row="1">
             <ItemsControl ItemsSource="{Binding GlobalExitPickerItems}">
@@ -2182,12 +2415,12 @@
                           CommandParameter="{Binding Id}">
                     <Border Classes="blade" Classes.selected="{Binding IsSelected}" Padding="12,9" ContextRequested="OnPickerNodeContextRequested">
                       <Grid ColumnDefinitions="Auto,*,Auto">
-                        <Border Width="7" Height="7" Background="{StaticResource SignalBrush}" IsVisible="{Binding IsSelected}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <Border Classes="status-dot signal" IsVisible="{Binding IsSelected}" VerticalAlignment="Center" Margin="0,0,10,0" />
                         <StackPanel Grid.Column="1" Spacing="2">
                           <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
                           <TextBlock Text="{Binding Subtitle}" Classes="mono" FontSize="11" Foreground="{StaticResource AshBrush}" />
                         </StackPanel>
-                        <TextBlock Grid.Column="2" Text="{Binding Badge}" Classes="mono" FontSize="10.5" Foreground="{StaticResource AmberBrush}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="{Binding Badge}" Classes="mono" FontSize="10.5" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
                       </Grid>
                     </Border>
                   </Button>
@@ -2209,10 +2442,12 @@
               <TextBlock Text="连接详情" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
               <TextBlock Text="{Binding SelectedConnectionDetail.Id}" Classes="mono" FontSize="11" Foreground="{StaticResource DimBrush}" />
             </StackPanel>
-            <Button Grid.Column="1" Content="ESC" Classes="ghost-btn" Command="{Binding CloseAllModalsCommand}" />
+            <Button Grid.Column="1" Classes="ghost-btn" Padding="6,4" ToolTip.Tip="关闭 (Esc)" Command="{Binding CloseAllModalsCommand}">
+              <Path Data="{StaticResource IconClose}" Classes="ui-icon ui-icon-xs" />
+            </Button>
           </Grid>
 
-          <Border Background="#141922" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="2" Padding="14">
+          <Border Background="#141922" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="14">
             <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
               <TextBlock Grid.Row="0" Grid.Column="0" Text="进程" FontSize="12" Foreground="{StaticResource AshBrush}" Margin="0,0,0,8" />
               <SelectableTextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SelectedConnectionDetail.ProcessName}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" Foreground="{StaticResource IceBrush}" Margin="0,0,0,8" />
@@ -2239,7 +2474,7 @@
               </StackPanel>
 
               <TextBlock Grid.Row="7" Grid.Column="0" Text="命中规则" FontSize="12" Foreground="{StaticResource AshBrush}" Margin="0,0,0,8" />
-              <SelectableTextBlock Grid.Row="7" Grid.Column="1" Text="{Binding SelectedConnectionDetail.RuleText}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource AmberBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
+              <SelectableTextBlock Grid.Row="7" Grid.Column="1" Text="{Binding SelectedConnectionDetail.RuleText}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource BoneBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
 
               <TextBlock Grid.Row="8" Grid.Column="0" Text="代理链路" FontSize="12" Foreground="{StaticResource AshBrush}" Margin="0,0,0,8" />
               <SelectableTextBlock Grid.Row="8" Grid.Column="1" Text="{Binding SelectedConnectionDetail.ChainText}" FontSize="12.5" Foreground="{StaticResource TealBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
@@ -2247,7 +2482,7 @@
               <TextBlock Grid.Row="9" Grid.Column="0" Text="流量 / 开始" FontSize="12" Foreground="{StaticResource AshBrush}" />
               <StackPanel Grid.Row="9" Grid.Column="1" Orientation="Horizontal" Spacing="12">
                 <TextBlock Text="{Binding SelectedConnectionDetail.DownloadText, StringFormat='↓ {0}'}" Classes="mono" FontSize="12" Foreground="{StaticResource TealBrush}" />
-                <TextBlock Text="{Binding SelectedConnectionDetail.UploadText, StringFormat='↑ {0}'}" Classes="mono" FontSize="12" Foreground="{StaticResource AmberBrush}" />
+                <TextBlock Text="{Binding SelectedConnectionDetail.UploadText, StringFormat='↑ {0}'}" Classes="mono" FontSize="12" Foreground="{StaticResource IceBrush}" />
                 <TextBlock Text="{Binding SelectedConnectionDetail.StartTimeText, StringFormat='· {0}'}" Classes="mono" FontSize="12" Foreground="{StaticResource DimBrush}" />
               </StackPanel>
             </Grid>
@@ -2293,7 +2528,9 @@
               <TextBlock Text="UWP 应用回环豁免" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
               <TextBlock Text="仅系统代理模式下需要豁免（Microsoft Store、Xbox、微软应用等访问本地代理端口）" FontSize="11.5" Foreground="{StaticResource AshBrush}" />
             </StackPanel>
-            <Button Grid.Column="1" Content="ESC" Classes="ghost-btn" Command="{Binding CloseAllModalsCommand}" />
+            <Button Grid.Column="1" Classes="ghost-btn" Padding="6,4" ToolTip.Tip="关闭 (Esc)" Command="{Binding CloseAllModalsCommand}">
+              <Path Data="{StaticResource IconClose}" Classes="ui-icon ui-icon-xs" />
+            </Button>
           </Grid>
 
           <Grid ColumnDefinitions="*,Auto,Auto,Auto">
@@ -2342,7 +2579,9 @@
               <TextBlock Text="选择当前运行进程加入直连白名单" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
               <TextBlock Text="点击进程即可实时加入或移出白名单（命中进程直接 DIRECT，不走代理节点）" FontSize="11.5" Foreground="{StaticResource AshBrush}" />
             </StackPanel>
-            <Button Grid.Column="1" Content="ESC" Classes="ghost-btn" Command="{Binding CloseAllModalsCommand}" />
+            <Button Grid.Column="1" Classes="ghost-btn" Padding="6,4" ToolTip.Tip="关闭 (Esc)" Command="{Binding CloseAllModalsCommand}">
+              <Path Data="{StaticResource IconClose}" Classes="ui-icon ui-icon-xs" />
+            </Button>
           </Grid>
 
           <Grid ColumnDefinitions="*,Auto">
@@ -2359,8 +2598,11 @@
                           CommandParameter="{Binding}">
                     <Grid ColumnDefinitions="*,Auto">
                       <TextBlock Text="{Binding ProcessName}" Classes="mono" FontSize="12.5" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="1" Text="✓ 白名单直连" FontSize="11.5" Foreground="{StaticResource TealBrush}" IsVisible="{Binding IsBypassed}" VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="1" Text="+ 添加" FontSize="11.5" Foreground="{StaticResource DimBrush}" IsVisible="{Binding !IsBypassed}" VerticalAlignment="Center" />
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsBypassed}" VerticalAlignment="Center">
+                        <Border Classes="status-dot live" />
+                        <TextBlock Text="白名单直连" FontSize="11.5" Foreground="{StaticResource TealBrush}" VerticalAlignment="Center" />
+                      </StackPanel>
+                      <TextBlock Grid.Column="1" Text="添加" FontSize="11.5" Foreground="{StaticResource DimBrush}" IsVisible="{Binding !IsBypassed}" VerticalAlignment="Center" />
                     </Grid>
                   </Button>
                 </DataTemplate>
@@ -2384,26 +2626,25 @@
               <TextBlock Text="游戏模式 · 跳过 AsyaWave 虚拟网卡接管" FontSize="15.5" FontWeight="SemiBold" Foreground="{StaticResource BoneBrush}" />
               <TextBlock Text="{Binding GameModeWatchedCountText}" Classes="mono" FontSize="11.5" Foreground="{StaticResource AshBrush}" />
             </StackPanel>
-            <Button Grid.Column="1" Content="ESC" Classes="ghost-btn" Command="{Binding CloseAllModalsCommand}" />
+            <Button Grid.Column="1" Classes="ghost-btn" Padding="6,4" ToolTip.Tip="关闭 (Esc)" Command="{Binding CloseAllModalsCommand}">
+              <Path Data="{StaticResource IconClose}" Classes="ui-icon ui-icon-xs" />
+            </Button>
           </Grid>
 
           <!-- Scrollable Content -->
           <ScrollViewer Grid.Row="1">
             <StackPanel Spacing="14">
               <!-- Plain-language Mechanism Explanation -->
-              <Border Background="#141922" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" CornerRadius="2" Padding="14,11">
-                <Grid ColumnDefinitions="3,*">
-                  <Border Grid.Column="0" Background="{StaticResource TealBrush}" Margin="0,0,12,0" />
-                  <StackPanel Grid.Column="1" Spacing="4">
-                    <TextBlock Text="名单内的游戏如何走网络？" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TealBrush}" />
-                    <TextBlock FontSize="12" Foreground="{StaticResource BoneBrush}" TextWrapping="Wrap" LineHeight="19"
-                               Text="只要检测到下方名单中的游戏启动，AsyaWave 会自动暂停 TUN 虚拟网卡（保留系统代理，浏览器等照常代理）。名单内的游戏将彻底跳过 AsyaWave 虚拟网卡接管，正常走你开启的其它游戏加速器（如 UU / 雷神 / 奇游）或本地物理网卡直连，避免 UDP 丢包与反作弊冲突；关闭游戏 15 秒后自动恢复 TUN。" />
-                  </StackPanel>
-                </Grid>
+              <Border Background="#141922" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" CornerRadius="4" Padding="14,12">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="名单内的游戏如何走网络？" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TealBrush}" />
+                  <TextBlock FontSize="12" Foreground="{StaticResource BoneBrush}" TextWrapping="Wrap" LineHeight="19"
+                             Text="只要检测到下方名单中的游戏启动，AsyaWave 会自动暂停 TUN 虚拟网卡（保留系统代理，浏览器等照常代理）。名单内的游戏将彻底跳过 AsyaWave 虚拟网卡接管，正常走你开启的其它游戏加速器（如 UU / 雷神 / 奇游）或本地物理网卡直连，避免 UDP 丢包与反作弊冲突；关闭游戏 15 秒后自动恢复 TUN。" />
+                </StackPanel>
               </Border>
 
               <!-- Current Status + Switches -->
-              <Border Background="#141922" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="2" Padding="14,12">
+              <Border Background="#141922" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="14,12">
                 <StackPanel Spacing="10">
                   <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Spacing="2">
@@ -2436,12 +2677,12 @@
               <!-- Active Watchlist Chips -->
               <StackPanel Spacing="8">
                 <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Text="已加入游戏模式名单（点击 × 可移出）" FontSize="12.5" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
+                  <TextBlock Text="已加入游戏模式名单" FontSize="12.5" Foreground="{StaticResource AshBrush}" VerticalAlignment="Center" />
                   <Button Grid.Column="1" Content="恢复默认名单" Classes="sharp-btn" Padding="10,4"
                           Command="{Binding ResetDefaultGameModeProcessesCommand}" />
                 </Grid>
 
-                <Border Background="#141922" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="2" Padding="10,8">
+                <Border Background="#141922" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="10,8">
                   <StackPanel Spacing="6">
                     <TextBlock Text="当前名单为空，可在下方手动输入或从运行进程一键勾选" FontSize="11.5" Foreground="{StaticResource DimBrush}"
                                IsVisible="{Binding !GameModeProcessChips.Count}" />
@@ -2453,14 +2694,16 @@
                       </ItemsControl.ItemsPanel>
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="x:String">
-                          <Border Background="#1C2330" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" CornerRadius="2"
+                          <Border Background="#1C2330" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" CornerRadius="4"
                                   Margin="0,0,6,6" Padding="8,3,4,3">
                             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                               <TextBlock Text="{Binding}" Classes="mono" FontSize="11.5" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
-                              <Button Content="×" Classes="ghost-btn ghost-danger" Padding="4,0" FontSize="12"
+                              <Button Classes="ghost-btn ghost-danger" Padding="2,0"
                                       Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RemoveGameModeProcessCommand}"
                                       CommandParameter="{Binding}"
-                                      ToolTip.Tip="从游戏模式名单中移出" />
+                                      ToolTip.Tip="从游戏模式名单中移出">
+                                <Path Data="{StaticResource IconClose}" Classes="ui-icon ui-icon-xs" />
+                              </Button>
                             </StackPanel>
                           </Border>
                         </DataTemplate>
@@ -2475,7 +2718,7 @@
                            Watermark="手动添加游戏进程名（支持逗号分隔，如 S1Game-Win64-Shipping.exe）"
                            Text="{Binding GameModeManualProcessInput}"
                            KeyDown="OnGameModeManualProcessKeyDown" />
-                  <Button Grid.Column="1" Content="+ 添加" Classes="sharp-accent" Margin="8,0,0,0" Padding="12,5"
+                  <Button Grid.Column="1" Content="添加" Classes="sharp-btn" Margin="8,0,0,0" Padding="14,5"
                           Command="{Binding AddGameModeManualProcessCommand}" />
                 </Grid>
               </StackPanel>
@@ -2491,7 +2734,7 @@
                 <TextBox Classes="sharp-input" Watermark="搜索进程名（如 S1Game、FateTrigger、League、cs2...）"
                          Text="{Binding GameModeProcessSearchQuery}" />
 
-                <Border Background="#141922" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="2" Padding="4">
+                <Border Background="#141922" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="4">
                   <ScrollViewer MaxHeight="168">
                     <ItemsControl ItemsSource="{Binding GameModeRunningProcesses}">
                       <ItemsControl.ItemTemplate>
@@ -2501,8 +2744,11 @@
                                   CommandParameter="{Binding}">
                             <Grid ColumnDefinitions="*,Auto">
                               <TextBlock Text="{Binding ProcessName}" Classes="mono" FontSize="12" Foreground="{StaticResource BoneBrush}" VerticalAlignment="Center" />
-                              <TextBlock Grid.Column="1" Text="✓ 已跳过接管" FontSize="11.5" Foreground="{StaticResource TealBrush}" IsVisible="{Binding IsBypassed}" VerticalAlignment="Center" />
-                              <TextBlock Grid.Column="1" Text="+ 加入游戏模式" FontSize="11.5" Foreground="{StaticResource DimBrush}" IsVisible="{Binding !IsBypassed}" VerticalAlignment="Center" />
+                              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsBypassed}" VerticalAlignment="Center">
+                                <Border Classes="status-dot live" />
+                                <TextBlock Text="已跳过接管" FontSize="11.5" Foreground="{StaticResource TealBrush}" VerticalAlignment="Center" />
+                              </StackPanel>
+                              <TextBlock Grid.Column="1" Text="加入游戏模式" FontSize="11.5" Foreground="{StaticResource DimBrush}" IsVisible="{Binding !IsBypassed}" VerticalAlignment="Center" />
                             </Grid>
                           </Button>
                         </DataTemplate>
@@ -2516,7 +2762,7 @@
 
           <!-- Footer -->
           <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,14,0,0">
-            <TextBlock Text="提示：也可在「04 连接」中点开任意游戏连接，一键「+ 加入游戏模式」" FontSize="11.5" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
+            <TextBlock Text="提示：也可在「连接」页点开任意游戏连接，一键加入游戏模式" FontSize="11.5" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" />
             <Button Grid.Column="1" Content="完成" Classes="sharp-accent" Padding="18,6" Command="{Binding CloseAllModalsCommand}" />
           </Grid>
         </Grid>

@@ -1211,7 +1211,7 @@ public class CoreEngineTests
 
             Assert.False(jpNodeVm.IsTesting);
             Assert.Equal("77", jpNodeVm.LatencyText);
-            Assert.Equal("MS", jpNodeVm.LatencyUnit);
+            Assert.Equal("ms", jpNodeVm.LatencyUnit);
             Assert.True(jpNodeVm.IsTestFlashOk);
             Assert.False(vm.IsTestingDelays);
 
@@ -2015,7 +2015,7 @@ public class CoreEngineTests
             Assert.True(alreadyAddedAds.IsActiveAlreadyAdded);
             Assert.False(alreadyAddedAds.IsNewlySelected);
             Assert.False(alreadyAddedAds.IsPendingRemoval);
-            Assert.Equal("✓ 已添加", alreadyAddedAds.StatusTag);
+            Assert.Equal("已添加", alreadyAddedAds.StatusTag);
 
             // Unchecking an already-added rule marks it for removal and persists across tab switches
             alreadyAddedAds.IsSelected = false;
@@ -2028,7 +2028,7 @@ public class CoreEngineTests
             Assert.False(netflixMeta.IsSelected);
             netflixMeta.IsSelected = true;
             Assert.True(netflixMeta.IsNewlySelected);
-            Assert.Equal("+ 待添加", netflixMeta.StatusTag);
+            Assert.Equal("待添加", netflixMeta.StatusTag);
             Assert.Equal("应用并拉取缓存", vm.OnlineConfirmButtonText);
 
             vm.SetOnlinePresetFilter("BlackMatrix7");
@@ -2465,10 +2465,10 @@ public class CoreEngineTests
             });
             vm.SelectedConnectionDetail = connVm;
             Assert.False(vm.IsSelectedConnectionInGameMode);
-            Assert.Equal("+ 加入游戏模式", vm.SelectedConnectionGameModeButtonText);
+            Assert.Equal("加入游戏模式", vm.SelectedConnectionGameModeButtonText);
             vm.ToggleConnectionProcessInGameMode(connVm);
             Assert.True(vm.IsSelectedConnectionInGameMode);
-            Assert.Equal("✓ 已在游戏模式", vm.SelectedConnectionGameModeButtonText);
+            Assert.Equal("移出游戏模式", vm.SelectedConnectionGameModeButtonText);
             Assert.Contains("NewFpsGame.exe", vm.GameModeProcessChips, StringComparer.OrdinalIgnoreCase);
             vm.ToggleConnectionProcessInGameMode(connVm);
             Assert.False(vm.IsSelectedConnectionInGameMode);

@@ -14,7 +14,7 @@
           <SolidColorBrush x:Key="ComboBoxBackground" Color="#141922" />
           <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#1C222F" />
           <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#222938" />
-          <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#3B465B" />
+          <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#3A465C" />
           <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#54637D" />
           <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#E26D53" />
           <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#171C26" />

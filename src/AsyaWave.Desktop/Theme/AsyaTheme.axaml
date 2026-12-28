@@ -4,10 +4,10 @@
   <Styles.Resources>
     <!-- Eye-Friendly Low-Glare Nordic Slate Palette -->
     <Color x:Key="VoidColor">#11151C</Color>         <!-- Deep matte charcoal-slate (eliminates pure-black halation) -->
-    <Color x:Key="InkColor">#161B24</Color>          <!-- Recessed container & rail surface -->
+    <Color x:Key="InkColor">#151A23</Color>          <!-- Recessed container & rail surface -->
     <Color x:Key="PanelColor">#1A202B</Color>        <!-- Standard card & blade surface -->
     <Color x:Key="PanelHoverColor">#212836</Color>   <!-- Subtle elevated hover surface -->
-    <Color x:Key="ElevatedColor">#262F40</Color>     <!-- Active pill / selected tab elevated surface -->
+    <Color x:Key="ElevatedColor">#273042</Color>     <!-- Active pill / selected tab elevated surface -->
     <Color x:Key="BoneColor">#D6DDE8</Color>         <!-- Calm off-white primary text (~10.5:1 contrast, zero glare) -->
     <Color x:Key="BoneBrightColor">#EAEFF7</Color>   <!-- Crisp emphasis text on active elements -->
     <Color x:Key="AshColor">#929DAE</Color>          <!-- Readable secondary text -->
@@ -17,8 +17,8 @@
     <Color x:Key="AmberColor">#D9AB73</Color>        <!-- Soft brushed honey amber -->
     <Color x:Key="IceColor">#7EB5C9</Color>          <!-- Calm Arctic mist blue -->
     <Color x:Key="TealColor">#6EB596</Color>         <!-- Calm sage teal -->
-    <Color x:Key="LineColor">#273040</Color>         <!-- Soft structural hairline -->
-    <Color x:Key="LineStrongColor">#3B465B</Color>   <!-- Interactive border & modal frame -->
+    <Color x:Key="LineColor">#262F3F</Color>         <!-- Soft structural hairline -->
+    <Color x:Key="LineStrongColor">#3A465C</Color>   <!-- Interactive border & modal frame -->
 
     <SolidColorBrush x:Key="VoidBrush" Color="{StaticResource VoidColor}" />
     <SolidColorBrush x:Key="InkBrush" Color="{StaticResource InkColor}" />
@@ -36,6 +36,32 @@
     <SolidColorBrush x:Key="TealBrush" Color="{StaticResource TealColor}" />
     <SolidColorBrush x:Key="LineBrush" Color="{StaticResource LineColor}" />
     <SolidColorBrush x:Key="LineStrongBrush" Color="{StaticResource LineStrongColor}" />
+
+    <!-- Unified 16x16 Vector Icon Library (StreamGeometry) -->
+    <StreamGeometry x:Key="IconBrandMark">M 1.5,9.5 C 3.5,9.5 4.2,4.5 6.2,4.5 C 8.2,4.5 8.4,12 10.4,12 C 12.4,12 13,6.8 14.5,6.8</StreamGeometry>
+    <StreamGeometry x:Key="IconGlobe">M 8,2 A 6,6 0 1 0 8,14 A 6,6 0 1 0 8,2 M 2.3,8 L 13.7,8 M 8,2 C 10.3,4.2 10.3,11.8 8,14 M 8,2 C 5.7,4.2 5.7,11.8 8,14</StreamGeometry>
+    <StreamGeometry x:Key="IconLayers">M 8,2.5 L 14,5.5 L 8,8.5 L 2,5.5 Z M 2,8.5 L 8,11.5 L 14,8.5 M 2,11.5 L 8,14.5 L 14,11.5</StreamGeometry>
+    <StreamGeometry x:Key="IconSplit">M 3.5,3 L 3.5,13 M 3.5,8 C 3.5,5.5 6.5,5 12.5,5 M 10,2.5 L 12.5,5 L 10,7.5 M 3.5,8 C 3.5,10.5 6.5,11 12.5,11 M 10,8.5 L 12.5,11 L 10,13.5</StreamGeometry>
+    <StreamGeometry x:Key="IconActivity">M 1.5,8.5 L 4.5,8.5 L 6.5,3.5 L 9.5,12.5 L 11.5,8.5 L 14.5,8.5</StreamGeometry>
+    <StreamGeometry x:Key="IconSliders">M 2.5,4.5 L 13.5,4.5 M 2.5,8 L 13.5,8 M 2.5,11.5 L 13.5,11.5 M 6,3 L 6,6 M 10.5,6.5 L 10.5,9.5 M 7,10 L 7,13</StreamGeometry>
+    <StreamGeometry x:Key="IconBolt">M 9,1.5 L 3.5,9 L 8,9 L 7,14.5 L 12.5,7 L 8,7 Z</StreamGeometry>
+    <StreamGeometry x:Key="IconRefresh">M 13,8 A 5,5 0 1 1 11.5,4.4 M 13,2.5 L 13,5.5 L 10,5.5</StreamGeometry>
+    <StreamGeometry x:Key="IconEdit">M 11,2.5 L 13.5,5 L 5.5,13 L 2.5,13.5 L 3,10.5 Z</StreamGeometry>
+    <StreamGeometry x:Key="IconClose">M 4,4 L 12,12 M 12,4 L 4,12</StreamGeometry>
+    <StreamGeometry x:Key="IconUndo">M 4.5,6.5 L 2,4 L 4.5,1.5 M 2,4 L 9.5,4 A 4,4 0 0 1 9.5,12 L 5,12</StreamGeometry>
+    <StreamGeometry x:Key="IconRedo">M 11.5,6.5 L 14,4 L 11.5,1.5 M 14,4 L 6.5,4 A 4,4 0 0 0 6.5,12 L 11,12</StreamGeometry>
+    <StreamGeometry x:Key="IconArrowUp">M 8,13 L 8,3 M 4.5,6.5 L 8,3 L 11.5,6.5</StreamGeometry>
+    <StreamGeometry x:Key="IconArrowDown">M 8,3 L 8,13 M 4.5,9.5 L 8,13 L 11.5,9.5</StreamGeometry>
+    <StreamGeometry x:Key="IconSwap">M 3,5.5 L 13,5.5 M 10,2.5 L 13,5.5 L 10,8.5 M 13,10.5 L 3,10.5 M 6,7.5 L 3,10.5 L 6,13.5</StreamGeometry>
+    <StreamGeometry x:Key="IconPlay">M 5,3 L 12.5,8 L 5,13 Z</StreamGeometry>
+    <StreamGeometry x:Key="IconPause">M 5,3.5 L 5,12.5 M 11,3.5 L 11,12.5</StreamGeometry>
+    <StreamGeometry x:Key="IconChevronRight">M 6,3.5 L 10.5,8 L 6,12.5</StreamGeometry>
+    <StreamGeometry x:Key="IconGrip">M 6,4 L 6,4.5 M 6,8 L 6,8.5 M 6,12 L 6,12.5 M 10,4 L 10,4.5 M 10,8 L 10,8.5 M 10,12 L 10,12.5</StreamGeometry>
+    <StreamGeometry x:Key="IconMinimize">M 3.5,8 L 12.5,8</StreamGeometry>
+    <StreamGeometry x:Key="IconMaximize">M 3.5,3.5 L 12.5,3.5 L 12.5,12.5 L 3.5,12.5 Z</StreamGeometry>
+    <StreamGeometry x:Key="IconPlus">M 8,3 L 8,13 M 3,8 L 13,8</StreamGeometry>
+    <StreamGeometry x:Key="IconSort">M 3,4.5 L 13,4.5 M 3,8 L 10,8 M 3,11.5 L 7,11.5</StreamGeometry>
+
 
     <!-- Override FluentTheme Control Resources (eliminates jarring default gray disabled buttons & brown ComboBox popups!) -->
     <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
@@ -79,7 +105,7 @@
     <Setter Property="Background" Value="{StaticResource VoidBrush}" />
     <Setter Property="Foreground" Value="{StaticResource BoneBrush}" />
     <Setter Property="FontFamily" Value="{StaticResource SansFont}" />
-    <Setter Property="FontSize" Value="13.5" />
+    <Setter Property="FontSize" Value="13" />
   </Style>
 
   <Style Selector="TextBlock.mono">
@@ -88,14 +114,96 @@
 
   <Style Selector="TextBlock.micro-label">
     <Setter Property="FontFamily" Value="{StaticResource SansFont}" />
-    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="FontSize" Value="12" />
     <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="Foreground" Value="{StaticResource AshBrush}" />
   </Style>
 
+  <!-- Generic Status Dot -->
+  <Style Selector="Border.status-dot">
+    <Setter Property="Width" Value="6" />
+    <Setter Property="Height" Value="6" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Background" Value="{StaticResource DimBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.status-dot.live">
+    <Setter Property="Background" Value="{StaticResource TealBrush}" />
+  </Style>
+  <Style Selector="Border.status-dot.signal">
+    <Setter Property="Background" Value="{StaticResource SignalBrush}" />
+  </Style>
+  <Style Selector="Border.status-dot.warn">
+    <Setter Property="Background" Value="{StaticResource AmberBrush}" />
+  </Style>
+  <Style Selector="Border.status-dot.danger">
+    <Setter Property="Background" Value="{StaticResource RejectBrush}" />
+  </Style>
+
+  <!-- Unified 16x16 Vector Icon Styles (native 16x16 artboard preserves optical bounds) -->
+  <Style Selector="Path.ui-icon">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Stretch" Value="None" />
+    <Setter Property="Fill" Value="Transparent" />
+    <Setter Property="Stroke" Value="{StaticResource AshBrush}" />
+    <Setter Property="StrokeThickness" Value="1.5" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Path.ui-icon-sm">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Stretch" Value="None" />
+    <Setter Property="StrokeThickness" Value="1.4" />
+  </Style>
+  <Style Selector="Path.ui-icon-xs">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Stretch" Value="None" />
+    <Setter Property="StrokeThickness" Value="1.35" />
+  </Style>
+  <Style Selector="Path.ui-icon-lg">
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Stretch" Value="Uniform" />
+    <Setter Property="StrokeThickness" Value="1.5" />
+  </Style>
+  <Style Selector="Button:pointerover Path.ui-icon">
+    <Setter Property="Stroke" Value="{StaticResource BoneBrightBrush}" />
+  </Style>
+  <Style Selector="Button.active Path.ui-icon">
+    <Setter Property="Stroke" Value="{StaticResource BoneBrightBrush}" />
+  </Style>
+  <Style Selector="Button.dock-btn.active Path.ui-icon">
+    <Setter Property="Stroke" Value="{StaticResource SignalBrush}" />
+  </Style>
+  <Style Selector="Button.ghost-danger:pointerover Path.ui-icon">
+    <Setter Property="Stroke" Value="{StaticResource SignalBrush}" />
+  </Style>
+  <Style Selector="Button.ghost-danger:pressed Path.ui-icon">
+    <Setter Property="Stroke" Value="{StaticResource RejectBrush}" />
+  </Style>
+  <Style Selector="Button.sharp-accent Path.ui-icon">
+    <Setter Property="Stroke" Value="#11151C" />
+  </Style>
+  <Style Selector="Button.sharp-accent:pointerover Path.ui-icon">
+    <Setter Property="Stroke" Value="#11151C" />
+  </Style>
+  <Style Selector="Button.testing Path.ui-icon">
+    <Setter Property="Stroke" Value="{StaticResource IceBrush}" />
+  </Style>
+  <Style Selector="Button:disabled Path.ui-icon">
+    <Setter Property="Stroke" Value="#505B6E" />
+  </Style>
+  <Style Selector="Button.win-close:pointerover Path.ui-icon">
+    <Setter Property="Stroke" Value="#11151C" />
+  </Style>
+
   <!-- Live Running Beacon Pulse -->
   <Style Selector="Border.beacon-live">
-    <Setter Property="BoxShadow" Value="0 0 10 1 #99E26D53" />
     <Style.Animations>
       <Animation Duration="0:0:1.8" IterationCount="INFINITE" PlaybackDirection="Alternate" Easing="SineEaseInOut">
         <KeyFrame Cue="0%">
@@ -114,9 +222,10 @@
     <Setter Property="Foreground" Value="{StaticResource BoneBrush}" />
     <Setter Property="BorderBrush" Value="{StaticResource LineStrongBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Padding" Value="12,6" />
     <Setter Property="FontSize" Value="12" />
+    <Setter Property="MinHeight" Value="30" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="RenderTransform" Value="scale(1)" />
     <Setter Property="Transitions">
@@ -163,9 +272,10 @@
     <Setter Property="Foreground" Value="#11151C" />
     <Setter Property="BorderBrush" Value="{StaticResource SignalBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="2" />
-    <Setter Property="Padding" Value="13,6" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="14,6" />
     <Setter Property="FontSize" Value="12" />
+    <Setter Property="MinHeight" Value="30" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="RenderTransform" Value="scale(1)" />
@@ -188,7 +298,6 @@
     <Setter Property="Background" Value="#EC8068" />
     <Setter Property="Foreground" Value="#11151C" />
     <Setter Property="BorderBrush" Value="#EC8068" />
-    <Setter Property="BoxShadow" Value="0 0 14 0 #44E26D53" />
   </Style>
   <Style Selector="Button.sharp-accent:pressed">
     <Setter Property="RenderTransform" Value="scale(0.96)" />
@@ -202,8 +311,8 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{StaticResource AshBrush}" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="CornerRadius" Value="2" />
-    <Setter Property="Padding" Value="7,4" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="8,4" />
     <Setter Property="FontSize" Value="12" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="RenderTransform" Value="scale(1)" />
@@ -240,7 +349,6 @@
     <Setter Property="Background" Value="#246EB596" />
     <Setter Property="Foreground" Value="#A8EAD0" />
     <Setter Property="BorderBrush" Value="{StaticResource TealBrush}" />
-    <Setter Property="BoxShadow" Value="0 0 12 0 #386EB596" />
   </Style>
 
   <!-- Live Testing Button State & Spinning ↻ Glyph -->
@@ -249,7 +357,7 @@
     <Setter Property="Foreground" Value="{StaticResource IceBrush}" />
     <Setter Property="BorderBrush" Value="{StaticResource IceBrush}" />
   </Style>
-  <Style Selector="TextBlock.spin-icon">
+  <Style Selector=":is(Control).spin-icon">
     <Setter Property="RenderTransformOrigin" Value="50%,50%" />
     <Setter Property="RenderTransform">
       <Setter.Value>
@@ -257,7 +365,7 @@
       </Setter.Value>
     </Setter>
   </Style>
-  <Style Selector="TextBlock.spin-icon.spinning">
+  <Style Selector=":is(Control).spin-icon.spinning">
     <Style.Animations>
       <Animation Duration="0:0:0.85" IterationCount="INFINITE">
         <KeyFrame Cue="0%">
@@ -276,10 +384,10 @@
     <Setter Property="Foreground" Value="{StaticResource AshBrush}" />
     <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="2" />
-    <Setter Property="Padding" Value="13,5" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="12,5" />
     <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
-    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="FontSize" Value="12" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="RenderTransform" Value="scale(1)" />
     <Setter Property="Transitions">
@@ -301,23 +409,19 @@
   <Style Selector="Button.mode-pill.active">
     <Setter Property="Background" Value="{StaticResource ElevatedBrush}" />
     <Setter Property="Foreground" Value="{StaticResource BoneBrightBrush}" />
-    <Setter Property="BorderBrush" Value="#4D5B75" />
+    <Setter Property="BorderBrush" Value="{StaticResource LineStrongBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-  <Style Selector="Button.mode-pill.active /template/ ContentPresenter">
-    <Setter Property="BoxShadow" Value="0 0 10 0 #26E26D53" />
-  </Style>
-
   <!-- Protocol / Category Filter Pills (Calm Elevated Active State, No Blinding White Block) -->
   <Style Selector="Button.filter-chip">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{StaticResource AshBrush}" />
     <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="2" />
-    <Setter Property="Padding" Value="8,3.5" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="8,4" />
     <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
-    <Setter Property="FontSize" Value="10.5" />
+    <Setter Property="FontSize" Value="11" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="RenderTransform" Value="scale(1)" />
     <Setter Property="Transitions">
@@ -341,13 +445,10 @@
     <Setter Property="Background" Value="#2B3548" />
   </Style>
   <Style Selector="Button.filter-chip.active">
-    <Setter Property="Background" Value="#2A3346" />
+    <Setter Property="Background" Value="{StaticResource ElevatedBrush}" />
     <Setter Property="Foreground" Value="{StaticResource BoneBrightBrush}" />
-    <Setter Property="BorderBrush" Value="{StaticResource SignalBrush}" />
+    <Setter Property="BorderBrush" Value="#4D5B75" />
     <Setter Property="FontWeight" Value="SemiBold" />
-  </Style>
-  <Style Selector="Button.filter-chip.active /template/ ContentPresenter">
-    <Setter Property="BoxShadow" Value="0 0 10 0 #28E26D53" />
   </Style>
   <Style Selector="Button.filter-chip.custom-tab">
     <Setter Property="Foreground" Value="{StaticResource AmberBrush}" />
@@ -365,10 +466,6 @@
     <Setter Property="BorderBrush" Value="{StaticResource AmberBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-  <Style Selector="Button.filter-chip.custom-tab.active /template/ ContentPresenter">
-    <Setter Property="BoxShadow" Value="0 0 10 0 #28D9AB73" />
-  </Style>
-
   <!-- Floating Bottom Dock Buttons -->
   <Style Selector="Button.dock-btn">
     <Setter Property="Height" Value="34" />
@@ -376,7 +473,7 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{StaticResource AshBrush}" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -410,9 +507,11 @@
     <Setter Property="Foreground" Value="{StaticResource BoneBrightBrush}" />
     <Setter Property="BorderBrush" Value="#4B5870" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="2" />
-    <Setter Property="Padding" Value="38,14" />
-    <Setter Property="FontSize" Value="13.5" />
+    <Setter Property="MinWidth" Value="196" />
+    <Setter Property="Height" Value="44" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="24,0" />
+    <Setter Property="FontSize" Value="13" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="RenderTransform" Value="translateY(0px) scale(1)" />
@@ -466,7 +565,7 @@
     <Setter Property="Foreground" Value="{StaticResource BoneBrush}" />
     <Setter Property="BorderBrush" Value="{StaticResource LineStrongBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Padding" Value="10,7" />
     <Setter Property="FontSize" Value="12.5" />
     <Setter Property="SelectionBrush" Value="#4AE26D53" />
@@ -488,7 +587,7 @@
     <Setter Property="Foreground" Value="{StaticResource BoneBrush}" />
     <Setter Property="BorderBrush" Value="{StaticResource LineStrongBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Padding" Value="11,7" />
     <Setter Property="FontSize" Value="12.5" />
     <Setter Property="Cursor" Value="Hand" />
@@ -506,7 +605,7 @@
     <Setter Property="Background" Value="#171C26" />
     <Setter Property="BorderBrush" Value="#404D64" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="CornerRadius" Value="6" />
     <Setter Property="Padding" Value="4" />
     <Setter Property="Margin" Value="0,4,0,0" />
     <Setter Property="BoxShadow" Value="0 16 38 0 #99000000" />
@@ -514,7 +613,7 @@
   <Style Selector="ComboBox.sharp-combo ComboBoxItem">
     <Setter Property="Padding" Value="10,7" />
     <Setter Property="Margin" Value="0,1" />
-    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="CornerRadius" Value="4" />
     <Setter Property="FontSize" Value="12.5" />
     <Setter Property="Foreground" Value="{StaticResource BoneBrush}" />
     <Setter Property="BorderBrush" Value="Transparent" />
@@ -545,15 +644,15 @@
     <Setter Property="Background" Value="#171C26" />
     <Setter Property="BorderBrush" Value="#404D64" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="CornerRadius" Value="6" />
     <Setter Property="Padding" Value="10" />
   </Style>
 
   <!-- Crisp Non-Button Inline Tag -->
   <Style Selector="Border.inline-tag">
-    <Setter Property="Background" Value="#24D6DDE8" />
-    <Setter Property="Padding" Value="7,2" />
-    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Background" Value="#1AD6DDE8" />
+    <Setter Property="Padding" Value="6,2" />
+    <Setter Property="CornerRadius" Value="3" />
   </Style>
 
   <!-- Architectural Blade Card + Steady Drop Accept & Reject Feedback (Zero Flicker) -->
@@ -561,7 +660,7 @@
     <Setter Property="Background" Value="{StaticResource PanelBrush}" />
     <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="CornerRadius" Value="4" />
     <Setter Property="RenderTransform" Value="translate(0px, 0px) scale(1)" />
     <Setter Property="Transitions">
       <Transitions>
@@ -627,14 +726,12 @@
     <Setter Property="Background" Value="#1E6EB596" />
     <Setter Property="BorderBrush" Value="{StaticResource TealBrush}" />
     <Setter Property="BorderThickness" Value="1.5" />
-    <Setter Property="BoxShadow" Value="0 0 18 0 #2E6EB596" />
     <Setter Property="RenderTransform" Value="scale(1.005)" />
   </Style>
   <Style Selector="Border.blade.drop-reject">
     <Setter Property="Background" Value="#24D95852" />
     <Setter Property="BorderBrush" Value="{StaticResource RejectBrush}" />
     <Setter Property="BorderThickness" Value="1.5" />
-    <Setter Property="BoxShadow" Value="0 0 20 0 #3ED95852" />
   </Style>
 
   <!-- Left Node Pool Item (Matches 62px substantial node height) -->
@@ -645,7 +742,6 @@
   <Style Selector="Border.node-blade.testing">
     <Setter Property="BorderBrush" Value="{StaticResource IceBrush}" />
     <Setter Property="BorderThickness" Value="1.2" />
-    <Setter Property="BoxShadow" Value="0 0 14 0 #347EB5C9" />
     <Style.Animations>
       <Animation Duration="0:0:0.85" IterationCount="INFINITE" PlaybackDirection="Alternate" Easing="SineEaseInOut">
         <KeyFrame Cue="0%">
@@ -660,12 +756,10 @@
   <Style Selector="Border.node-blade.test-ok">
     <Setter Property="Background" Value="#1D6EB596" />
     <Setter Property="BorderBrush" Value="{StaticResource TealBrush}" />
-    <Setter Property="BoxShadow" Value="0 0 14 0 #346EB596" />
   </Style>
   <Style Selector="Border.node-blade.test-fail">
     <Setter Property="Background" Value="#22D95852" />
     <Setter Property="BorderBrush" Value="{StaticResource RejectBrush}" />
-    <Setter Property="BoxShadow" Value="0 0 14 0 #34D95852" />
   </Style>
 
   <!-- Latency Text States -->
@@ -688,7 +782,7 @@
   </Style>
 
   <!-- Rotating Chevron for Collapsible Rules Blocks -->
-  <Style Selector="TextBlock.chevron-glyph">
+  <Style Selector=":is(Control).chevron-glyph">
     <Setter Property="RenderTransformOrigin" Value="50%,50%" />
     <Setter Property="RenderTransform" Value="rotate(0deg)" />
     <Setter Property="Transitions">
@@ -697,19 +791,19 @@
       </Transitions>
     </Setter>
   </Style>
-  <Style Selector="TextBlock.chevron-glyph.expanded">
+  <Style Selector=":is(Control).chevron-glyph.expanded">
     <Setter Property="RenderTransform" Value="rotate(90deg)" />
   </Style>
 
   <!-- Rule Row Drag Reorder Feedback -->
   <Style Selector="Border.rule-row:pointerover">
-    <Setter Property="RenderTransform" Value="translateX(3px)" />
+    <Setter Property="Background" Value="{StaticResource PanelHoverBrush}" />
+    <Setter Property="BorderBrush" Value="#3E495E" />
   </Style>
   <Style Selector="Border.rule-row.drop-accept">
     <Setter Property="BorderBrush" Value="{StaticResource TealBrush}" />
     <Setter Property="BorderThickness" Value="1,2,1,1" />
     <Setter Property="Background" Value="#206EB596" />
-    <Setter Property="RenderTransform" Value="translateX(5px)" />
   </Style>
   <Style Selector="Border.rule-row.drop-reject">
     <Setter Property="BorderBrush" Value="{StaticResource RejectBrush}" />
@@ -721,9 +815,9 @@
     <Setter Property="Width" Value="194" />
     <Setter Property="Height" Value="62" />
     <Setter Property="Background" Value="#161C26" />
-    <Setter Property="BorderBrush" Value="#2D374A" />
+    <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="RenderTransform" Value="translateY(0px) scale(1)" />
@@ -760,10 +854,9 @@
   </Style>
   <!-- Selected Exit INSIDE THIS SELECT Strategy Group: Calm Low-Glare Warm Coral Frame + Elevated Surface! -->
   <Style Selector="Border.member-chip.selected">
-    <Setter Property="Background" Value="#292226" />
+    <Setter Property="Background" Value="#261F23" />
     <Setter Property="BorderBrush" Value="{StaticResource SignalBrush}" />
     <Setter Property="BorderThickness" Value="1.5" />
-    <Setter Property="BoxShadow" Value="0 0 14 0 #2CE26D53" />
   </Style>
   <Style Selector="Border.member-chip.selected:pointerover">
     <Setter Property="Background" Value="#31272C" />
@@ -785,15 +878,13 @@
   </Style>
   <!-- Auto URL-TEST / FALLBACK winning capsule -->
   <Style Selector="Border.member-chip.auto-selected">
-    <Setter Property="Background" Value="#25241F" />
+    <Setter Property="Background" Value="#23211C" />
     <Setter Property="BorderBrush" Value="{StaticResource AmberBrush}" />
     <Setter Property="BorderThickness" Value="1.5" />
-    <Setter Property="BoxShadow" Value="0 0 12 0 #22D9AB73" />
   </Style>
   <Style Selector="Border.member-chip.testing">
     <Setter Property="BorderBrush" Value="{StaticResource IceBrush}" />
     <Setter Property="BorderThickness" Value="1.2" />
-    <Setter Property="BoxShadow" Value="0 0 14 0 #347EB5C9" />
     <Style.Animations>
       <Animation Duration="0:0:0.85" IterationCount="INFINITE" PlaybackDirection="Alternate" Easing="SineEaseInOut">
         <KeyFrame Cue="0%">
@@ -812,7 +903,7 @@
     <Setter Property="Background" Value="#171E29" />
     <Setter Property="BorderBrush" Value="#2D3A4E" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="RenderTransform" Value="translateY(0px) scale(1)" />
@@ -840,7 +931,7 @@
     <Setter Property="Background" Value="#F21E2532" />
     <Setter Property="BorderBrush" Value="#5C6C87" />
     <Setter Property="BorderThickness" Value="1.5" />
-    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Padding" Value="12,9" />
     <Setter Property="BoxShadow" Value="0 18 40 0 #AA000000" />
     <Setter Property="RenderTransform" Value="scale(1.04) rotate(-1.2deg)" />
@@ -856,62 +947,58 @@
   <Style Selector="Border.drag-ghost.verdict-accept">
     <Setter Property="Background" Value="#F2182824" />
     <Setter Property="BorderBrush" Value="{StaticResource TealBrush}" />
-    <Setter Property="BoxShadow" Value="0 18 40 0 #88000000, 0 0 18 0 #446EB596" />
+    <Setter Property="BoxShadow" Value="0 18 40 0 #88000000" />
     <Setter Property="RenderTransform" Value="scale(1.06) rotate(0deg)" />
   </Style>
   <Style Selector="Border.drag-ghost.verdict-reject">
     <Setter Property="Background" Value="#F22B1A1D" />
     <Setter Property="BorderBrush" Value="{StaticResource RejectBrush}" />
-    <Setter Property="BoxShadow" Value="0 18 40 0 #88000000, 0 0 20 0 #55D95852" />
+    <Setter Property="BoxShadow" Value="0 18 40 0 #88000000" />
     <Setter Property="RenderTransform" Value="scale(1.02) rotate(1.2deg)" />
   </Style>
 
   <!-- Left Target Rail Rows (Calm Elevated Active State) -->
   <Style Selector="Border.idx-row">
     <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
-    <Setter Property="BorderThickness" Value="0,0,0,1" />
-    <Setter Property="Padding" Value="12,11" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Margin" Value="0,2" />
+    <Setter Property="Padding" Value="12,10" />
     <Setter Property="Cursor" Value="Hand" />
-    <Setter Property="RenderTransform" Value="translateX(0px)" />
     <Setter Property="Transitions">
       <Transitions>
         <BrushTransition Property="Background" Duration="0:0:0.16" />
-        <BoxShadowsTransition Property="BoxShadow" Duration="0:0:0.18" />
-        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18" Easing="CubicEaseOut" />
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.16" />
       </Transitions>
     </Setter>
   </Style>
   <Style Selector="Border.idx-row:pointerover">
-    <Setter Property="Background" Value="#1E2533" />
-    <Setter Property="RenderTransform" Value="translateX(4px)" />
+    <Setter Property="Background" Value="#1C2330" />
+    <Setter Property="BorderBrush" Value="Transparent" />
   </Style>
   <Style Selector="Border.idx-row.active">
-    <Setter Property="Background" Value="#242D3E" />
-    <Setter Property="BorderBrush" Value="{StaticResource SignalBrush}" />
-    <Setter Property="BorderThickness" Value="3,0,0,1" />
-    <Setter Property="RenderTransform" Value="translateX(4px)" />
+    <Setter Property="Background" Value="{StaticResource ElevatedBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource LineStrongBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
   </Style>
   <Style Selector="Border.idx-row.active TextBlock">
     <Setter Property="Foreground" Value="{StaticResource BoneBrightBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="Border.idx-row.drop-accept">
-    <Setter Property="Background" Value="#256EB596" />
+    <Setter Property="Background" Value="#206EB596" />
     <Setter Property="BorderBrush" Value="{StaticResource TealBrush}" />
-    <Setter Property="BorderThickness" Value="3,0,0,1" />
-    <Setter Property="RenderTransform" Value="translateX(8px)" />
-    <Setter Property="BoxShadow" Value="0 0 18 0 #386EB596" />
+    <Setter Property="BorderThickness" Value="1" />
   </Style>
   <Style Selector="Border.idx-row.drop-accept TextBlock">
     <Setter Property="Foreground" Value="{StaticResource BoneBrightBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="Border.idx-row.drop-reject">
-    <Setter Property="Background" Value="#2AD95852" />
+    <Setter Property="Background" Value="#24D95852" />
     <Setter Property="BorderBrush" Value="{StaticResource RejectBrush}" />
-    <Setter Property="BorderThickness" Value="3,0,0,1" />
-    <Setter Property="BoxShadow" Value="0 0 18 0 #44D95852" />
+    <Setter Property="BorderThickness" Value="1" />
   </Style>
   <Style Selector="Border.idx-row.drop-reject TextBlock">
     <Setter Property="Foreground" Value="{StaticResource BoneBrightBrush}" />
@@ -921,7 +1008,7 @@
   <!-- Animated Editorial Toast Stamp (Calm Elevated Slate) -->
   <Style Selector="Border.toast-stamp">
     <Setter Property="Opacity" Value="0" />
-    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="CornerRadius" Value="4" />
     <Setter Property="RenderTransform" Value="translateY(-24px) scale(0.95)" />
     <Setter Property="BoxShadow" Value="0 14 34 0 #88000000" />
     <Setter Property="Transitions">
@@ -972,7 +1059,7 @@
     <Setter Property="Background" Value="#171C26" />
     <Setter Property="BorderBrush" Value="#434F66" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="CornerRadius" Value="6" />
     <Setter Property="BoxShadow" Value="0 24 64 0 #B8000000" />
     <Setter Property="Opacity" Value="0" />
     <Setter Property="RenderTransform" Value="translateY(14px) scale(0.94)" />
@@ -988,20 +1075,21 @@
     <Setter Property="RenderTransform" Value="translateY(0px) scale(1)" />
   </Style>
 
-  <!-- Mechanical Flip Switch -->
+  <!-- Mechanical Flip Switch (Teal semantic active state, avoids fighting single orange CTA) -->
   <Style Selector="ToggleButton.mech-switch">
-    <Setter Property="Width" Value="48" />
+    <Setter Property="Width" Value="44" />
     <Setter Property="Height" Value="22" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="Template">
       <ControlTemplate>
         <Border Name="SwitchTrack"
-                Width="48"
+                Width="44"
                 Height="22"
-                CornerRadius="2"
+                CornerRadius="4"
                 Background="#141922"
                 BorderBrush="{StaticResource LineStrongBrush}"
                 BorderThickness="1">
@@ -1012,17 +1100,17 @@
             </Transitions>
           </Border.Transitions>
           <Border Name="SwitchThumb"
-                  Width="16"
-                  Height="16"
-                  CornerRadius="1"
+                  Width="14"
+                  Height="14"
+                  CornerRadius="3"
                   HorizontalAlignment="Left"
                   VerticalAlignment="Center"
-                  Margin="2,0,0,0"
-                  Background="{StaticResource AshBrush}"
+                  Margin="3,0,0,0"
+                  Background="{StaticResource DimBrush}"
                   RenderTransform="translateX(0px)">
             <Border.Transitions>
               <Transitions>
-                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.24" Easing="CubicEaseOut" />
+                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.22" Easing="CubicEaseOut" />
                 <BrushTransition Property="Background" Duration="0:0:0.18" />
               </Transitions>
             </Border.Transitions>
@@ -1035,16 +1123,48 @@
     <Setter Property="BorderBrush" Value="#556480" />
     <Setter Property="Background" Value="#1B222E" />
   </Style>
+  <Style Selector="ToggleButton.mech-switch:pointerover /template/ Border#SwitchThumb">
+    <Setter Property="Background" Value="{StaticResource AshBrush}" />
+  </Style>
   <Style Selector="ToggleButton.mech-switch:pressed /template/ Border#SwitchThumb">
     <Setter Property="Opacity" Value="0.85" />
   </Style>
   <Style Selector="ToggleButton.mech-switch:checked /template/ Border#SwitchTrack">
-    <Setter Property="BorderBrush" Value="{StaticResource SignalBrush}" />
-    <Setter Property="Background" Value="#26E26D53" />
+    <Setter Property="BorderBrush" Value="{StaticResource TealBrush}" />
+    <Setter Property="Background" Value="#246EB596" />
   </Style>
   <Style Selector="ToggleButton.mech-switch:checked /template/ Border#SwitchThumb">
-    <Setter Property="Background" Value="{StaticResource SignalBrush}" />
-    <Setter Property="RenderTransform" Value="translateX(26px)" />
+    <Setter Property="Background" Value="{StaticResource TealBrush}" />
+    <Setter Property="RenderTransform" Value="translateX(22px)" />
+  </Style>
+
+  <!-- Grouped Settings Cards & Segmented Controls -->
+  <Style Selector="TextBlock.section-title">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{StaticResource AshBrush}" />
+    <Setter Property="Margin" Value="2,0,0,8" />
+  </Style>
+  <Style Selector="Border.settings-card">
+    <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="Border.settings-row">
+    <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="20,14" />
+  </Style>
+  <Style Selector="Border.settings-row-last">
+    <Setter Property="Padding" Value="20,14" />
+  </Style>
+  <Style Selector="Border.segmented-track">
+    <Setter Property="Background" Value="{StaticResource InkBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="2" />
   </Style>
 
   <!-- Window Caption Buttons -->
@@ -1054,7 +1174,7 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{StaticResource AshBrush}" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="CornerRadius" Value="4" />
     <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
     <Setter Property="FontSize" Value="12" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -1094,7 +1214,7 @@
     <Setter Property="Background" Value="#171C26" />
     <Setter Property="BorderBrush" Value="#404D64" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="CornerRadius" Value="6" />
     <Setter Property="Padding" Value="0,4" />
   </Style>
   <Style Selector="ContextMenu MenuItem">

@@ -752,7 +752,7 @@ public sealed class RelayBlueprintChainControl : Control
             }
         }
 
-        // Animated dashed guide wire from last hop -> [+ 加一阶]
+        // Animated dashed guide wire from last hop -> [+ 添加一阶]
         if (snap.ChainRects.Count > 0)
         {
             var last = snap.ChainRects[^1].Rect;
@@ -780,14 +780,14 @@ public sealed class RelayBlueprintChainControl : Control
                 DrawHopModule(canvas, item, elevated: false, snap.Time);
         }
 
-        // 5. Trailing [+ 加一阶] slot
+        // 5. Trailing [+ 添加一阶] slot
         DrawAddSlot(canvas, snap.AddRect, snap.HoverAdd, snap.Time);
 
         // 6. < 2 hops hint (reject message is shown once cleanly in the outer strategy group header + floating ghost)
         if (snap.HopCount < 2)
         {
             using var hintPaint = new SKPaint { Color = new SKColor(146, 157, 174), IsAntialias = true, Typeface = SkiaTextHelper.UiFont, TextSize = 11.5f, TextAlign = SKTextAlign.Left };
-            SkiaTextHelper.DrawTextWithFallback(canvas, "链式代理至少需要 2 个节点：从左侧拖入节点，或点击「+ 加一阶」", PadX, h - 9f, hintPaint, SkiaTextHelper.UiFont);
+            SkiaTextHelper.DrawTextWithFallback(canvas, "链式代理至少需要 2 个节点：从左侧拖入节点，或点击「+ 添加一阶」", PadX, h - 9f, hintPaint, SkiaTextHelper.UiFont);
         }
 
         // 7. Floating lifted dragged hop module on top (with subtle tilt & shadow!)
@@ -856,7 +856,7 @@ public sealed class RelayBlueprintChainControl : Control
 
         var fillCol = elevated
             ? new SKColor(38, 46, 61)
-            : (item.IsHover ? new SKColor(32, 39, 52) : new SKColor(25, 31, 42));
+            : (item.IsHover ? new SKColor(33, 40, 54) : new SKColor(26, 32, 43));
 
         using var fillPaint = new SKPaint { Color = fillCol, IsAntialias = true };
         canvas.DrawPath(shape, fillPaint);
@@ -877,17 +877,14 @@ public sealed class RelayBlueprintChainControl : Control
         };
         canvas.DrawPath(shape, strokePaint);
 
-        using var barPaint = new SKPaint { Color = new SKColor(226, 109, 83) };
-        canvas.DrawRect(rect.Left, rect.Top, 3f, rect.Height, barPaint);
-
-        var badgeRect = new SKRect(rect.Left + 10f, rect.Top + 8f, rect.Left + 30f, rect.Top + 22f);
+        var badgeRect = new SKRect(rect.Left + 8f, rect.Top + 8f, rect.Left + 30f, rect.Top + 22f);
         using var badgeBg = new SKPaint { Color = new SKColor(226, 109, 83) };
         canvas.DrawRect(badgeRect, badgeBg);
 
         using var badgeTextPaint = new SKPaint { Color = new SKColor(15, 18, 24), IsAntialias = true, Typeface = SkiaTextHelper.MonoFont, TextSize = 9.5f, TextAlign = SKTextAlign.Center };
         SkiaTextHelper.DrawTextWithFallback(canvas, $"{item.Ordinal:D2}", badgeRect.MidX, badgeRect.MidY + 3.2f, badgeTextPaint, SkiaTextHelper.MonoFont);
 
-        using var protoPaint = new SKPaint { Color = new SKColor(217, 171, 115), IsAntialias = true, Typeface = SkiaTextHelper.MonoFont, TextSize = 9.5f, TextAlign = SKTextAlign.Left };
+        using var protoPaint = new SKPaint { Color = new SKColor(146, 157, 174), IsAntialias = true, Typeface = SkiaTextHelper.MonoFont, TextSize = 9.5f, TextAlign = SKTextAlign.Left };
         SkiaTextHelper.DrawTextWithFallback(canvas, hop.ProtocolBadge, badgeRect.Right + 6f, rect.Top + 18.5f, protoPaint, SkiaTextHelper.MonoFont);
 
         if (item.IsHover && !elevated)
@@ -1043,6 +1040,6 @@ public sealed class RelayBlueprintChainControl : Control
         canvas.DrawPath(shape, stroke);
 
         using var tp = new SKPaint { Color = hover ? new SKColor(216, 223, 233) : new SKColor(146, 157, 174), IsAntialias = true, Typeface = SkiaTextHelper.UiFont, TextSize = 12f, TextAlign = SKTextAlign.Center };
-        SkiaTextHelper.DrawTextWithFallback(canvas, "+ 加一阶", r.MidX, r.MidY + 4.2f, tp, SkiaTextHelper.UiFont);
+        SkiaTextHelper.DrawTextWithFallback(canvas, "+ 添加一阶", r.MidX, r.MidY + 4.2f, tp, SkiaTextHelper.UiFont);
     }
 }

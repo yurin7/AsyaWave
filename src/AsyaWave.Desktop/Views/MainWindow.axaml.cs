@@ -114,6 +114,7 @@ public partial class MainWindow : Window
             _boundVm.ActiveTabChanged -= OnActiveTabChanged;
             _boundVm.PropertyChanged -= OnViewModelPropertyChanged;
             _boundVm.RelayLatencyVisualChanged -= OnRelayLatencyVisualChanged;
+            _boundVm.TrafficSampleReceived -= OnTrafficSampleReceived;
             _boundVm = null;
         }
 
@@ -125,9 +126,16 @@ public partial class MainWindow : Window
         Vm.ActiveTabChanged += OnActiveTabChanged;
         Vm.PropertyChanged += OnViewModelPropertyChanged;
         Vm.RelayLatencyVisualChanged += OnRelayLatencyVisualChanged;
+        Vm.TrafficSampleReceived += OnTrafficSampleReceived;
 
         OnActiveTabChanged(Vm.ActiveTabIndex);
         Vm.SyncGlobeNow();
+    }
+
+    private void OnTrafficSampleReceived(double upBytesPerSec, double downBytesPerSec)
+    {
+        if (Dispatcher.UIThread.CheckAccess()) HomeTrafficSparkline.PushSample(upBytesPerSec, downBytesPerSec);
+        else Dispatcher.UIThread.Post(() => HomeTrafficSparkline.PushSample(upBytesPerSec, downBytesPerSec));
     }
 
     private void OnRelayLatencyVisualChanged()
@@ -150,8 +158,14 @@ public partial class MainWindow : Window
 
     private void OnCoreRunningVisualChanged(bool running, bool shock)
     {
-        if (Dispatcher.UIThread.CheckAccess()) ArcticGlobe.SetConnected(running, shock);
-        else Dispatcher.UIThread.Post(() => ArcticGlobe.SetConnected(running, shock));
+        void Apply()
+        {
+            ArcticGlobe.SetConnected(running, shock);
+            if (!running) HomeTrafficSparkline.Reset();
+        }
+
+        if (Dispatcher.UIThread.CheckAccess()) Apply();
+        else Dispatcher.UIThread.Post(Apply);
     }
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -1085,13 +1099,13 @@ public partial class MainWindow : Window
 
         if (check.Verdict == DropVerdict.Accept)
         {
-            DragGhostStatus.Text = $"✓ {check.Message}";
+            DragGhostStatus.Text = check.Message;
             DragGhostStatus.Foreground = TealBrush;
             DragGhostStatus.IsVisible = true;
         }
         else if (check.Verdict == DropVerdict.Reject)
         {
-            DragGhostStatus.Text = $"× {check.Message}";
+            DragGhostStatus.Text = check.Message;
             DragGhostStatus.Foreground = RejectBrush;
             DragGhostStatus.IsVisible = true;
         }
